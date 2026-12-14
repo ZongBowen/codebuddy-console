@@ -1,0 +1,108 @@
+---
+title: 开发、构建与变更检查
+status: proposed
+owner: 项目维护者
+last_reviewed: "2026-12-14"
+source_of_truth: "system-overview.md"
+---
+
+# 开发、构建与变更检查
+
+本文约定工程建立后的工作方式。当前仓库为设计阶段，尚无应用代码、可运行命令或生成契约。
+
+## 工程目录
+
+| 计划位置 | 职责与调试入口 |
+| --- | --- |
+| [`specs/`](../../specs/README.md) | 按里程碑和变更查找规格、设计和任务进度 |
+| [`docs/`](../README.md) | 查阅业务规则、技术约束、契约和验证记录 |
+| `apps/web` | 页面与任务轮询。检查生成类型、接口请求 ID、查询 ID 和浏览器反馈 |
+| `apps/server/app/core` | 请求上下文、身份、事务、配置与错误处理 |
+| `apps/server/app/` 下的业务模块 | 按[模块边界](system-overview.md#模块边界)组织，领域测试用固定时钟和模拟适配器 |
+| `apps/server/app/integrations/codebuddy` | 将脱敏响应作为契约样例，重放成功、部分返回和业务错误 |
+| `apps/server/migrations` | 验证空库、已发布版本升级和回退后的业务约束 |
+
+## 依赖管理
+
+| 工程 | 首版基线 | 安装与锁定 |
+| --- | --- | --- |
+| `apps/server` | Python 3.14、uv | 提交 `pyproject.toml` 和 `uv.lock`，持续集成使用 [`uv sync --locked`](https://docs.astral.sh/uv/concepts/projects/sync/) |
+| `apps/web` | Node.js 26 LTS、pnpm、TypeScript 7 | 提交 `package.json` 和 `pnpm-lock.yaml`，持续集成使用 [`pnpm install --frozen-lockfile`](https://pnpm.io/cli/install) |
+
+工程初始化时记录解释器和包管理器的具体版本。Node.js 和 pnpm 用于开发与构建，部署交付前端静态文件，见[运行环境](../operations/deployment.md#运行环境)。
+
+## 工程工具
+
+| 用途 | 后端 | 前端 |
+| --- | --- | --- |
+| 格式与静态检查 | Ruff 格式化与检查，Pyright 类型检查 | Prettier 格式化，ESLint 检查，`tsc --noEmit` 类型检查 |
+| 自动化测试 | pytest | Vitest 单元测试，Playwright 在 Chrome 运行端到端测试 |
+| 配置与运行日志 | pydantic-settings、标准库 `logging` | 使用接口返回的请求 ID 定位问题 |
+
+时间处理优先使用语言标准库，遵循[查询区间](../product/workflows/usage.md#时间和人员范围)与[存储精度](../data/schema.md#时间与精度)约定。Git 提交采用 Conventional Commits，涉及需求时在正文标明相关编号。
+
+### TypeScript 与 ESLint 兼容方案
+
+2026-12-14 核对时，[`typescript-eslint` 8.75.0](https://github.com/typescript-eslint/typescript-eslint/blob/v8.75.0/packages/typescript-eslint/package.json) 声明支持 TypeScript `>=4.8.4 <6.1.0`。直接加载 7.0.2 会报错。按[微软的并行安装方案](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0)，用 pnpm 别名让 ESLint 读取 TS 6 API，应用的 `tsc` 仍使用 TS 7。以下为单独验证过的 `package.json` 片段。
+
+```json
+{
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript7": "npm:typescript@7.0.2",
+    "eslint": "10.17.0",
+    "typescript-eslint": "8.75.0",
+    "prettier": "3.10.3"
+  }
+}
+```
+
+临时 TS/TSX 样例通过严格依赖安装和锁文件重装。`pnpm exec tsc --version` 返回 7.0.2，`pnpm exec tsc6 --version` 返回 6.0.3。前者检出类型不匹配，ESLint 通过后者的 API 检出未使用变量和未处理的 Promise。类型感知规则受 TS 6 语义限制。升级时核对[官方支持范围](https://typescript-eslint.io/users/dependency-versions/)，复测这些用例和前端构建后再移除别名。
+
+OpenAPI 类型生成工具单独安装和锁定。`openapi-typescript` 7.13.0 依赖 TS 5.x，放在独立工具目录运行，只将生成的声明交给前端检查，避免影响应用和 ESLint 的依赖解析。上述临时样例使用生成的声明完成了类型检查和 Vite 生产构建。
+
+## 构建与调试
+
+1. 在独立数据目录准备文件数据库和模拟上游。用多连接复核[SQLite 事务](../data/schema.md#事务)。
+2. 启动单实例服务，确认迁移版本、目录锁和心跳。以固定样例触发同步，跟踪请求 ID、任务 ID、代次和分页检查点。
+3. 从已实现的端点导出契约并生成前端类型。通过 [`@tailwindcss/vite` 插件](https://tailwindcss.com/docs/installation/using-vite)将样式纳入 Vite 构建。验证静态资源同源访问，并检查生产构建中[各类状态提示](../product/pages.md#状态反馈)的样式。
+4. 按[测试策略](../quality/test-strategy.md)验证两种管理角色和未开通账户的拒绝路径。只有[企业联调](../contracts/codebuddy-integration.md#企业联调记录)使用目标环境，联调结果单独记录。
+
+## 契约演进
+
+| 内容 | 设计阶段 | 对应功能实现后 |
+| --- | --- | --- |
+| 本地 API | 在[控制台接口](../contracts/api-guidelines.md)中维护请求、响应、空值、权限、示例和错误 | FastAPI 路由与 Pydantic 模型定义实际字段。生成 `contracts/openapi.yaml`，再生成 TypeScript 类型和接口参考 |
+| 数据库 | [数据库设计](../data/schema.md) 记录拟议字段、默认值、可空性、索引、精度与删除行为 | SQLAlchemy 模型描述目标结构，Alembic 迁移记录已发布库的演进。文档保留关系图、约束理由和查询场景 |
+| 上游 API | [上游接入](../contracts/codebuddy-integration.md) 区分公开定义、客户端策略和待验证项 | 记录企业版本、验证时间、脱敏样例与契约测试。适配器按已验证的配置转换 |
+| 业务规则 | 原始需求与已接受的产品规则，提案标明假设 | 产品规则定义预期，验收记录实现结果。行为不一致时登记差异并修正实现或重新评审规则 |
+
+手写接口与生成结果的交接按[逐端点切换](../contracts/api-guidelines.md#生成与切换)执行。提交时注明受影响的 R、P、C、A 编号。设计阶段核实样例和链接，代码建立后附实现与验证结果。
+
+## 同一次变更需要检查什么
+
+按[SDD 工作流程](../../specs/README.md#工作流程)，从本次规格的通过条件出发，选取下表中适用的检查。把实际运行结果或证据链接写回对应任务，企业联调与正式验收分别更新 C、A 编号下的记录。
+
+| 变更 | 同步修改 | 验证 |
+| --- | --- | --- |
+| 业务行为或权限 | 对应产品规则、实现与相关 A 编号 | 允许和拒绝路径，后台任务与前端反馈 |
+| 本地接口 | 路由、模型、生成契约、调用方和示例 | 对上个发布版比较删除端点、必填项、类型及枚举变化，重新生成后检查工作区差异 |
+| 上游接口 | 适配器、脱敏样例、接入记录和受影响的业务流程 | 模拟旧版与新版响应，复核相关 C 编号 |
+| 表结构或数据规则 | 模型、迁移、约束说明及恢复步骤 | 空库建表、旧库升级、约束和索引检查、备份恢复 |
+| 发布和配置 | 部署说明、配置说明、故障处理和版本记录 | 从可用备份恢复，验证角色、任务与远端观测 |
+
+## 变更示例
+
+假设以后允许取消尚未发送的调额任务。此例不纳入首版范围。
+
+1. 在新变更的 `spec.md` 中写明谁可以取消、允许取消的状态，以及“取消成功”和“已开始发送”两种结果。
+2. 在 `design.md` 中说明取消与任务领取的先后关系、冲突响应和成员占用释放方式。在 `tasks.md` 中拆分实现和并发验证任务。
+3. 采纳后同步更新调额流程、接口、持久化约束和验收场景。权限或运行步骤发生变化时，再更新权限矩阵或运维文档。
+
+## 变更追溯
+
+以确认调额为例，从 [M3-01](../../specs/m3/tasks.md#m3-01-预览与确认)关联的 [R4](../product/scope.md#范围和需求)和 [P5](../product/roles-and-permissions.md) 找到[预览确认规则](../product/workflows/quota-adjustment.md#预览和确认)、[接口示例](../contracts/api-guidelines.md#调额示例)与[持久化约束](../data/schema.md#持久化约束)。实现位置规划为 `apps/server/app/quotas`。交付时把测试结果写入[A11–A15](../quality/acceptance.md#r4)，由[版本记录](../product/scope.md#版本记录)关联发布版本。
+
+---
+
+[返回文档首页](../README.md)

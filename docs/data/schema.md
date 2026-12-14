@@ -1,0 +1,75 @@
+---
+title: 数据库表与持久化约束
+status: proposed
+owner: 后端维护者
+last_reviewed: "2026-12-14"
+source_of_truth: "domain-model.md"
+---
+
+# 数据库表与持久化约束
+
+以下是拟议结构。领域关系见[领域模型](domain-model.md)。实现后以 SQLAlchemy 模型描述目标结构，用 Alembic 迁移追溯已发布数据库，保留本页的查询场景和约束依据。
+
+## 持久化约束
+
+业务表显式携带 `enterprise_id`。本地主键采用整数，主表为 `(enterprise_id, id)` 建立唯一键，子表按同企业复合外键引用。远端 UUID 用文本保存。归档和停用保留历史引用，禁止级联删除历史归属、额度证据和审计。
+
+| 表 | 关键数据 | 约束与访问方式 |
+| --- | --- | --- |
+| `enterprise_integrations` | 企业、服务地址、凭据引用、配置版本、能力 | 每企业一条有效配置，变更后使旧预览与缓存失效 |
+| `directory_sync_runs`、`directory_sync_items` | 代次、页号、计数、暂存内容、错误 | 同次同步按 UUID 去重，完成后发布 |
+| `members` | 远端 UUID、姓名、来源邮箱、加入时间、存在及启用状态、成员版本 | 企业与 UUID 唯一，来源资料与本地归属分开更新 |
+| `accounts` | 成员、登录邮箱、规范化邮箱、来源、密码哈希、状态、角色、会话版本 | 企业内成员唯一、规范化邮箱唯一，激活前可无密码 |
+| `sessions`、`account_tokens` | 摘要、用途、账户、版本、到期、撤销或消费时间 | 摘要唯一，按到期时间清理，匿名会话允许空账户 |
+| `departments`、`department_assignments` | 规范名、状态、成员、可空研发处、生效区间、名称快照、操作者 | 名称企业内唯一，按成员与时间查历史，按处查当前名单 |
+| `quota_cycles` | 原始边界、规范化区间、模式、档位、配置版本和观测时刻 | 完整有效周期才进入选择器，企业和区间可查 |
+| `usage_queries`、`usage_query_items` | 范围、版本、状态、采样区间、人数、成员、归属、用量与额度 | 查询与成员唯一，缺失用量允许空值并带原因 |
+| `quota_previews`、`quota_preview_items` | 发起人、有效期、周期、范围、原因、每个成员的原值与目标值 | 预览与成员唯一，确认后冻结内容 |
+| `quota_operations` | 预览 ID、发起人、幂等键、请求摘要、任务状态 | 预览 ID 唯一，企业、发起人和幂等键联合唯一 |
+| `quota_batches`、`quota_operation_items` | 任务、发送意图、批次、成员、旧值、目标、回查、结果、释放时间 | 任务与成员唯一，未释放的成员只能被一个任务占用 |
+| `background_jobs`、`job_schedules` | 任务类型、业务对象、状态、执行代次、检查点、下次运行时间 | 活动任务去重，按状态与到期时间领取 |
+| `audit_logs` | 时间、操作者、角色、动作、对象、脱敏前后值、请求 ID | 应用仅追加，按企业、时间与对象查阅。更正通过新事件关联原记录 |
+
+## 字段与默认值
+
+下表列出影响查询和写入的字段约定。其他列在所属模块实现时补齐字典。未确定的约束由后端维护者在对应迁移前核对。
+
+| 字段或字段组 | 拟议类型与空值 | 默认值与校验 |
+| --- | --- | --- |
+| `id`、`enterprise_id`、来源 UUID | 本地 ID 用整数，来源 UUID 用文本。企业标识必填 | 业务写入提供企业标识，引用目标必须属于同一企业 |
+| 登录邮箱与来源 | 登录邮箱及规范化值必填。来源邮箱允许空 | 按[邮箱来源](../product/workflows/accounts.md#开通与邮箱)选择，缺失时不生成替代地址 |
+| `sessions.account_id`、密码哈希 | 匿名会话的账户引用、激活前的哈希可空 | 登录与激活按[认证流程](../security/authentication.md)赋值 |
+| `department_assignments` | `member_id`、`valid_from` 非空。`department_id`、`valid_to` 可空 | 新开放区间的 `valid_to` 为 `NULL`，结束时严格晚于起点 |
+| `usage_query_items` | 消耗量为可空十进制文本，关联成员和查询非空 | 缺失时附原因，不能默认零。汇总前按数值解析 |
+| 限额和发送意图 | 有限额度为整数，其他情况保留类型。发送意图在写前落库 | 数值范围按[上游接入](../contracts/codebuddy-integration.md)校验。回查时间和结果独立记录 |
+| `quota_operation_items` | `member_id` 非空，`released_at` 允许空 | 建立占用时为空，释放条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |
+
+## 唯一部分索引
+
+建议在迁移中建立以下两个 [SQLite 唯一部分索引](https://www.sqlite.org/partialindex.html)。成员字段非空。结束归属时要求终点晚于起点。历史导入在事务中另行检查所有区间是否相交。
+
+```sql
+CREATE UNIQUE INDEX uq_assignment_open
+ON department_assignments (enterprise_id, member_id)
+WHERE valid_to IS NULL;
+
+CREATE UNIQUE INDEX uq_quota_member_active
+ON quota_operation_items (enterprise_id, member_id)
+WHERE released_at IS NULL;
+```
+
+第一个索引防止并发写入两条开放归属。[调处事务](../product/workflows/departments.md#调处与初始导入)负责保证连续性和历史不重叠。第二个索引限制跨任务的成员占用。[执行器](../architecture/runtime-flows.md)负责检查执行代次，值班处置见[故障手册](../operations/incident-runbook.md)。
+
+## 时间与精度
+
+时间统一存 UTC 固定精度文本。消耗量从上游 JSON 数值直接解析为 `Decimal`，规范化为十进制文本存储，按数值求和、排序后分页，显示时统一舍入。有限额度用整数和范围约束，不限量显式记录类型。
+
+## 事务
+
+使用本地磁盘，开启 WAL，各连接启用外键和有界忙等待。涉及读取后更新的写入采用短 `BEGIN IMMEDIATE` 事务。锁冲突回滚并重新校验，只重试本地事务。参见 [SQLite WAL](https://www.sqlite.org/wal.html)。
+
+业务对象与入队记录一起提交，远程调用在事务外完成。表重建后核对外键和部分索引，执行[升级与恢复检查](../operations/backup-restore.md)。删除及清理见[保留策略](retention.md)。
+
+---
+
+[返回文档首页](../README.md)

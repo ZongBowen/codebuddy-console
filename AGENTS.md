@@ -1,0 +1,23 @@
+# CodeBuddy 内部控制台开发指引
+
+用中文沟通和维护项目文档。先按本次请求确定范围，查看 `git status --short` 和相关改动，保留已有工作。讨论方案时给出判断和依据，实施时只处理本次任务。
+
+## 从哪里开始
+
+- 项目采用规格驱动开发（SDD）。从[规格索引](specs/README.md)定位里程碑和任务，首次开发可从 [M0-01](specs/m0/tasks.md#m0-01-后端启动与数据库迁移)开始。[文档首页](docs/README.md)索引长期维护的规则，[原始需求](docs/req-original.md)保留原文，[交付计划](docs/product/scope.md#交付计划)定义 M0–M3。
+- 需求用 R 编号，授权用 [P 编号](docs/product/roles-and-permissions.md)，上游联调用 [C 编号](docs/contracts/codebuddy-integration.md#企业联调记录)，验收用 [A 编号](docs/quality/acceptance.md)。引用与本次变更相关的编号即可。
+- 区分已确认的约束、`proposed` 中的建议和实际交付记录。遇到影响业务结果的冲突，指出冲突位置，按[维护约定](docs/README.md#维护约定)处理。局部实现细节可自行决定并验证。
+
+## 实现边界
+
+- 依照[架构](docs/architecture/system-overview.md)和[开发指南](docs/architecture/development.md)。后端位于 `apps/server`，使用 uv、FastAPI、同步 SQLAlchemy 和 SQLite。前端位于 `apps/web`，使用 pnpm、React、TypeScript 7 和 Tailwind CSS。保留开发指南中的 ESLint 兼容配置。
+- 同步覆盖全员，登录仅面向两种管理角色。服务端按权限矩阵检查每个入口。处理[成员同步](docs/product/workflows/accounts.md)时收齐全部分页再判断人员变化。统计按[查询创建时的归属](docs/product/workflows/usage.md#时间和人员范围)冻结，缺失用量不能补零。
+- [调额](docs/product/workflows/quota-adjustment.md)仅限超级管理员，按成员执行。写入结果未知时只读回查，禁止自动重发。网络请求放在数据库写事务之外。
+- 本地开发和自动化测试使用模拟上游、虚构数据和临时数据库。真实企业联调仅在用户授权范围内进行，M0 只读。凭据、令牌和真实成员资料不得写入仓库、日志或测试报告。
+
+## 一次变更如何完成
+
+1. 先读对应的 `spec.md`、`design.md` 和 `tasks.md`，按需查阅链接的专题。新增或改变行为时，先写明范围和可验证的通过条件，再更新设计和任务，随后实现。修复已定义行为可直接引用现有规格。
+2. 按[测试策略](docs/quality/test-strategy.md)覆盖成功及相关失败路径。改表附 Alembic 迁移，改接口更新生成源并重新导出契约和类型。不要手改生成物。
+3. 根据仓库实际存在的配置运行相关检查。工程尚未建立时不假定命令可用。首次建好模块时，把验证过的启动、测试和构建命令补进[开发指南](docs/architecture/development.md#构建与调试)。
+4. 按[变更检查表](docs/architecture/development.md#同一次变更需要检查什么)核对差异、文档链接和编号。同步更新受影响的专题。在 `tasks.md` 中仅勾选已验证的任务，附测试位置和结果，注明未验证项。模拟测试、企业联调和正式验收分别记录。

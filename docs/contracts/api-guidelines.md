@@ -16,7 +16,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
-| 认证 | `GET /auth/csrf`、`POST /auth/login`、`POST /auth/activate`、`POST /auth/password-reset-requests`、`POST /auth/reset-password` | 认证前限流，激活与重置均需有效令牌 |
+| 认证 | `GET /auth/csrf`、`POST /auth/login`、`POST /auth/activate`、`POST /auth/password-reset-requests`、`POST /auth/reset-password` | 认证前限流，重置申请统一提示联系超管，激活与设置新密码均需有效令牌 |
 | 本人 | `GET /me`、`POST /me/change-password`、`POST /auth/logout` | P1，资料返回能力与数据范围 |
 | 成员 | `GET /members`、`GET /members/{id}`、`POST /members/sync` | P3，手动同步返回任务 ID |
 | 账户 | `GET /accounts`、`POST /accounts`、`PATCH /accounts/{id}`、`POST /accounts/{id}/activation` | P4，创建必须指定有效成员，重发撤销旧链接 |
@@ -32,7 +32,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 | 请求 | 请求内容与返回语义 |
 | --- | --- |
-| 登录与账户 | 登录使用绑定邮箱和密码。激活与重置提交相应用途的令牌和新密码。创建账户指定成员、角色和邮箱来源。响应过滤规则见[敏感数据](../security/authentication.md#敏感数据) |
+| 登录与账户 | 使用绑定邮箱和密码登录。创建或变更账户时仅允许[首版管理角色](../product/roles-and-permissions.md#权限矩阵)。激活与重置按[人工交付](../product/workflows/accounts.md#初始化和人工交付)提交对应用途的令牌和新密码。响应过滤规则见[敏感数据](../security/authentication.md#敏感数据) |
 | 成员与研发处 | 成员列表支持按姓名、邮箱或 UUID 筛选。调处允许空目标表示移出，冲突时返回需刷新的成员，见[调处与初始导入](../product/workflows/departments.md#调处与初始导入) |
 | 周期与用量 | 周期选择器返回已观测的有效周期。查询状态、覆盖范围、分组与成员列表使用同一查询 ID。明细中的用量缺失允许为空，保留原因 |
 | 额度与任务 | 预览按成员或研发处选人，展示逐人旧值和绝对目标值。确认返回操作 ID，由结果接口读取批次及成员结果。复核与人工结束的业务条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |

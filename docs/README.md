@@ -8,11 +8,13 @@ source_of_truth: "req-original.md"
 
 # CodeBuddy 内部控制台文档
 
-控制台让企业成员查看自己的用量，让管理员按研发处核对数据，让超级管理员在确认影响范围后调整限额。[原始需求](req-original.md)保留原文。
+首版供超级管理员和少数管理员使用。管理员按研发处核对全员用量，超级管理员在确认影响范围后调整成员限额。成员无需开通登录账户即可参与统计。[原始需求](req-original.md)保留原文。
 
-**本仓库以 `docs/` 下的文档作为项目的初版设计基准。** 各专题的评审状态见文档开头的 `status` 字段。
+项目采用规格驱动开发（SDD）。`docs/` 维护跨版本的业务规则、技术约束和验证记录，[规格索引](../specs/README.md)按里程碑和变更组织交付内容。各文档的评审状态见文件开头的 `status` 字段。
 
 - [首版范围与 M0–M3 交付计划](product/scope.md)列出 R1–R6、后续版本及待确认事项。
+- 首次开发从 [M0 规格](../specs/m0/spec.md)了解通过条件，按[技术设计](../specs/m0/design.md)和[任务清单](../specs/m0/tasks.md)实施。使用 Codex 时遵循[仓库开发指引](../AGENTS.md)。
+- [开发指南](architecture/development.md#依赖管理)记录工具链和 TypeScript 兼容方案，[部署说明](operations/deployment.md)记录 Linux、systemd 与 uv 的职责。
 - [C1–C5 企业联调记录](contracts/codebuddy-integration.md#企业联调记录)均待联调，涵盖成员、时间、用量、限额读取和写入。
 - [A01–A20 验收清单](quality/acceptance.md)均待验证。确认已发布行为时同时查阅[版本记录](product/scope.md#版本记录)。
 
@@ -20,6 +22,7 @@ source_of_truth: "req-original.md"
 
 | 想解决的问题 | 阅读顺序 |
 | --- | --- |
+| 如何提出变更、拆分任务并记录进度 | [SDD 工作流程](../specs/README.md#工作流程) → [开发检查表](architecture/development.md#同一次变更需要检查什么) → [验收记录](quality/acceptance.md) |
 | 登录邮箱由谁指定，成员离开后如何处理 | [账户与成员同步](product/workflows/accounts.md) → [身份认证](security/authentication.md) → [A01–A04](quality/acceptance.md#r1) |
 | 管理员能做什么，服务端和测试在哪里检查 | [P1–P7 权限矩阵](product/roles-and-permissions.md) → [授权与数据范围](security/authorization.md) → [权限回归](quality/test-strategy.md#权限回归) |
 | 调处后如何看历史用量和看板 | [研发处与调处](product/workflows/departments.md) → [时间和人员范围](product/workflows/usage.md#时间和人员范围) → [四人对账样例](product/workflows/usage.md#四人对账样例) |
@@ -41,7 +44,7 @@ source_of_truth: "req-original.md"
 
 ## 维护约定
 
-每条规则只在所属专题修改，其他文档引用稳定编号和相对链接。新提案放在仓库的 `design/` 下，采纳后更新相应专题。
+每条长期规则只在所属专题维护，其他文档引用稳定编号和相对链接。新提案按[规格目录约定](../specs/README.md#目录约定)写入 `specs/`。提案中说明本次变化，采纳后在同一次变更中更新相应专题。
 
 每份维护中的文档在文件开头记录 `title`、`status`、`owner`、`last_reviewed` 和 `source_of_truth`。负责人可先填维护角色，交接时改为实际团队。核对内容和依据后再更新复查日期。
 
@@ -53,5 +56,5 @@ source_of_truth: "req-original.md"
 `source_of_truth` 指向本文依赖的权威依据，可使用相对路径、生成源或外部规范。正文中按规则分别链接。若新设计与原始要求冲突，先记录冲突并按原始要求处理，任何需求调整须有明确的变更记录。
 
 - 涉及跨模块且切换成本高的决定，按[架构决策模板](architecture/decisions/template.md)新增 ADR。已接受的决定变更时保留原记录，双方注明替代关系。
-- 同一次变更更新业务规则、实现、契约和验证记录。按[开发检查表](architecture/development.md#同一次变更需要检查什么)核对影响范围。参见[调额变更追溯示例](architecture/development.md#变更追溯)。
+- 按[开发检查表](architecture/development.md#同一次变更需要检查什么)核对规格、实现、契约和验证记录。参见[调额变更追溯示例](architecture/development.md#变更追溯)。
 - 章节改名时更新引用，保留 R、P、C、A 编号。切换手写和生成契约时逐端点比对。对外发布后在[版本记录](product/scope.md#版本记录)登记里程碑和验证结果。

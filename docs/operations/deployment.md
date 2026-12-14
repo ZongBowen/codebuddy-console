@@ -10,18 +10,23 @@ source_of_truth: "../architecture/system-overview.md"
 
 ## 运行环境
 
-服务以单实例运行，应用版本与数据库迁移版本配对。TLS 由内部入口终结。应用使用本地持久化目录，数据、备份、凭据分开管理。启动检查迁移版本、目录锁、数据库连接、后台心跳。上游可用性单独报告。
+首版仅支持 Linux + systemd + uv。部署目标是单台服务器，暂不提供 Docker 镜像或其他部署方式。TLS 由内部入口终结。上线前在目标机核实 CodeBuddy API 连通性、代理要求和依赖获取方式。
+
+- 构建端按[开发指南](../architecture/development.md#依赖管理)生成静态文件，随应用发布，由 FastAPI 同源提供。生产服务无需启动 Node.js。
+- 部署时在版本目录下的 `apps/server` 执行 `uv sync --locked --no-dev`，确保 Uvicorn 和 Alembic 在生产环境可用。应用、静态文件、依赖锁文件和迁移版本配套发布。
+- systemd 使用专用服务账户，工作目录设为该版本的 `apps/server`，通过虚拟环境内 Uvicorn 的绝对路径启动单个 worker。依赖同步和迁移在发布阶段完成，服务重启不重新安装依赖。
+- 数据目录独立于版本目录，SQLite 文件保存在本地持久化磁盘。数据、备份、凭据分开管理。启动检查迁移版本、目录锁、数据库连接、后台心跳。上游可用性单独报告。
 
 ## 首次部署
 
-1. 核对[部署配置](configuration.md)、企业标识和持久化目录。准备与目标应用版本对应的迁移。
-2. 初始化数据库并检查[约束和索引](../data/schema.md)。由单实例取得目录锁，核实执行器心跳。
+1. 核对[部署配置](configuration.md)、企业标识和持久化目录，准备版本目录、虚拟环境和 systemd 服务单元。
+2. 执行 Alembic 迁移，检查[约束和索引](../data/schema.md)。由 systemd 启动服务，检查目录锁和执行器心跳。
 3. 在部署端执行只读连接检查，按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)完成首次全量同步和首位超管激活。
 4. 检查同源入口、登录、角色可见范围与当前周期。记录应用、迁移和接入版本。联调证据归入[C1–C5](../contracts/codebuddy-integration.md#企业联调记录)。
 
 ## 发布
 
-暂停新任务和写入，等待检查点落库，停止应用。先生成升级前备份，执行 Alembic 迁移，再检查约束、索引、登录、同步、用量和任务恢复。验证通过后开放业务写入。SQLite 重建表时采用 [Alembic 批量迁移](https://alembic.sqlalchemy.org/en/latest/batch.html)。
+准备新版本与依赖。暂停新任务和写入，等待检查点落库，通过 systemd 停止服务。生成升级前备份，执行 Alembic 迁移，再切换版本并启动服务。服务单元变更时先执行 `systemctl daemon-reload`。检查约束、索引、登录、同步、用量和任务恢复，验证通过后开放业务写入。SQLite 重建表时采用 [Alembic 批量迁移](https://alembic.sqlalchemy.org/en/latest/batch.html)。
 
 若迁移或验证失败，保持写入暂停，按[备份与回退](backup-restore.md)恢复。成功后记录[发布版本](../product/scope.md#版本记录)和[A18–A20](../quality/acceptance.md#r6)证据。
 

@@ -8,7 +8,7 @@ source_of_truth: "../product/scope.md"
 
 # 系统架构总览
 
-首版采用模块化单体。FastAPI 同源提供静态资源和 `/api/v1`，单个 Uvicorn worker 管理请求与任务执行器。SQLite 保存业务数据和任务检查点，单机部署无需独立队列服务。
+首版采用 Python 模块化单体，在 Linux 上由 systemd 管理单个 Uvicorn worker。FastAPI 同源提供前端静态资源和 `/api/v1`。SQLite 保存业务数据和任务检查点，应用内执行器处理后台任务。适用规模见[首版假设](../product/scope.md#首版假设)。
 
 ```mermaid
 flowchart LR
@@ -28,14 +28,26 @@ flowchart LR
 
 | 位置 | 建议实现 | 边界 |
 | --- | --- | --- |
-| `apps/web` | React、TypeScript、Vite、Ant Design、TanStack Query、ECharts | 页面、表格、图表与任务轮询，使用生成的接口类型 |
-| `apps/server/app/core` | FastAPI 依赖、Pydantic、SQLAlchemy 会话 | 配置、当前身份、请求 ID、事务、时间和精度 |
+| `apps/web` | React、React Router、TypeScript、Vite、Tailwind CSS、TanStack Query、ECharts | 页面、表格、图表与任务轮询，使用生成的接口类型 |
+| `apps/server/app/core` | FastAPI、Pydantic、pydantic-settings、SQLAlchemy 2.x 同步会话 | 配置、当前身份、请求 ID、事务、时间和精度 |
 | `accounts`、`directory`、`departments` | 独立业务模块 | 登录与资格、来源成员、归属变更各有写入入口 |
 | `usage`、`quotas` | 查询服务与额度执行服务 | 统计口径、预览和写入状态分别维护 |
-| `integrations/codebuddy` | 共享 HTTP 客户端和类型适配 | 统一认证、地址、分页、限流、字段转换与错误分类 |
-| `operations`、`apps/server/migrations` | 调度、审计、健康检查、Alembic | 任务恢复与版本演进 |
+| `integrations/codebuddy` | 共享 HTTPX `AsyncClient` 和类型适配 | 统一认证、地址、分页、限流、字段转换与错误分类 |
+| `operations`、`apps/server/migrations` | asyncio 调度、审计、健康检查、Alembic | 任务恢复与版本演进 |
 
 路由调用业务服务，业务服务依赖存储层和适配器。浏览器只调用[本地 API](../contracts/api-guidelines.md)。企业凭据和服务地址由[部署配置](../operations/configuration.md)限定，敏感数据处理见[认证与响应边界](../security/authentication.md#敏感数据)。
+
+## 前端组件与样式
+
+首版面向持续更新的桌面 Chrome。优先使用原生 HTML 控件，用 React 封装各页共用的按钮、筛选栏和状态标签。Tailwind CSS 通过[主题变量](https://tailwindcss.com/docs/theme)统一颜色、字号和间距，图标使用 Lucide React。
+
+成员多选、日期范围校验和调额确认等交互由组件处理。按[页面与交互](../product/pages.md#状态反馈)检查键盘操作与状态提示，必要时按功能引入专用组件。
+
+## 请求与状态管理
+
+- 前端统一封装原生 Fetch，处理同源请求、CSRF、请求 ID 和[错误响应](../contracts/api-guidelines.md#分页和错误)。TanStack Query 管理当前账户、权限、业务数据与轮询，退出或切换账户时清理旧缓存。
+- React Router 管理页面和 URL 查询参数，保存可分享的筛选项及查询 ID。表单、弹窗和抽屉使用组件本地状态，主题和全局偏好使用 React Context。首版不引入 Redux 或 Zustand。
+- FastAPI 按操作选择同步或异步路由。上游请求使用异步 HTTPX。同步数据库操作、密码哈希和其他阻塞工作交给有界线程池，具体事务边界见[后台任务](runtime-flows.md#任务领取和执行)。
 
 ## 运行与演进
 

@@ -10,7 +10,7 @@ source_of_truth: "../../product/workflows/departments.md"
 
 ## 背景
 
-[R2](../../product/workflows/departments.md)要求唯一归属。看板还需要按参考时刻还原组织关系。
+[R2](../../product/workflows/departments.md)要求唯一归属。保留归属变更记录便于复核调处。看板使用[查询创建时的归属快照](../../product/workflows/usage.md#时间和人员范围)。
 
 ## 候选方案
 

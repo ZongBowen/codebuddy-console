@@ -17,6 +17,8 @@ source_of_truth: "../architecture/system-overview.md"
 - systemd 使用专用服务账户，工作目录设为该版本的 `apps/server`，通过虚拟环境内 Uvicorn 的绝对路径启动单个 worker。依赖同步和迁移在发布阶段完成，服务重启不重新安装依赖。
 - 数据目录独立于版本目录，SQLite 文件保存在本地持久化磁盘。数据、备份、凭据分开管理。启动检查迁移版本、目录锁、数据库连接、后台心跳。上游可用性单独报告。
 
+[M0-01](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移) 已验证后端基础。设置[数据目录](configuration.md#部署输入)后，停服执行 `.venv/bin/alembic upgrade head` 和 `.venv/bin/alembic current --check-heads`，随后以 `.venv/bin/uvicorn app.main:app --workers 1 --lifespan on` 启动。应用启动时取得目录锁，检查数据库版本和 WAL 模式。按[启动日志](../architecture/development.md#m0-01-本地启动)核对迁移版本和监听地址，监听成功后才确认服务就绪。检查失败时见[故障手册](incident-runbook.md#定位故障)。心跳、上游检查和 systemd 部署演练尚未验证。
+
 ## 首次部署
 
 1. 核对[部署配置](configuration.md)、企业标识和持久化目录，准备版本目录、虚拟环境和 systemd 服务单元。

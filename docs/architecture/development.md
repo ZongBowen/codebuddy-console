@@ -8,19 +8,19 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-本文约定工程建立后的工作方式。当前仓库为设计阶段，尚无应用代码、可运行命令或生成契约。
+当前可在 Linux 本地运行 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)。前端、业务端点和生成契约仍按里程碑推进。
 
 ## 工程目录
 
-| 计划位置 | 职责与调试入口 |
+| 位置 | 职责与调试入口 |
 | --- | --- |
 | [`specs/`](../../specs/README.md) | 按里程碑和变更查找规格、设计和任务进度 |
 | [`docs/`](../README.md) | 查阅业务规则、技术约束、契约和验证记录 |
 | `apps/web` | 页面与任务轮询。检查生成类型、接口请求 ID、查询 ID 和浏览器反馈 |
-| `apps/server/app/core` | 请求上下文、身份、事务、配置与错误处理 |
+| [后端入口](../../apps/server/app/main.py) 与 [app/core](../../apps/server/app/core) | FastAPI 生命周期、运行配置、数据目录锁和数据库连接。后续加入请求上下文、身份、事务与错误处理 |
 | `apps/server/app/` 下的业务模块 | 按[模块边界](system-overview.md#模块边界)组织，领域测试用固定时钟和模拟适配器 |
 | `apps/server/app/integrations/codebuddy` | 将脱敏响应作为契约样例，重放成功、部分返回和业务错误 |
-| `apps/server/migrations` | 验证空库、已发布版本升级和回退后的业务约束 |
+| [apps/server/migrations](../../apps/server/migrations) | Alembic 迁移，验证空库、已发布版本升级和回退后的业务约束 |
 
 ## 依赖管理
 
@@ -29,7 +29,7 @@ source_of_truth: "system-overview.md"
 | `apps/server` | Python 3.14、uv | 提交 `pyproject.toml` 和 `uv.lock`，持续集成使用 [`uv sync --locked`](https://docs.astral.sh/uv/concepts/projects/sync/) |
 | `apps/web` | Node.js 26 LTS、pnpm、TypeScript 7 | 提交 `package.json` 和 `pnpm-lock.yaml`，持续集成使用 [`pnpm install --frozen-lockfile`](https://pnpm.io/cli/install) |
 
-工程初始化时记录解释器和包管理器的具体版本。Node.js 和 pnpm 用于开发与构建，部署交付前端静态文件，见[运行环境](../operations/deployment.md#运行环境)。
+后端初始化使用 Python 3.14.4 和 uv 0.13.13，依赖版本见 [uv.lock](../../apps/server/uv.lock)。Node.js 和 pnpm 用于前端开发与构建，部署交付前端静态文件，见[运行环境](../operations/deployment.md#运行环境)。
 
 ## 工程工具
 
@@ -62,6 +62,44 @@ source_of_truth: "system-overview.md"
 OpenAPI 类型生成工具单独安装和锁定。`openapi-typescript` 7.13.0 依赖 TS 5.x，放在独立工具目录运行，只将生成的声明交给前端检查，避免影响应用和 ESLint 的依赖解析。上述临时样例使用生成的声明完成了类型检查和 Vite 生产构建。
 
 ## 构建与调试
+
+### M0-01 本地启动
+
+在 Linux 上从仓库根目录执行。使用本地磁盘上的临时目录，无需企业配置或上游服务。迁移和启动在同一个终端中执行，重启时沿用原来的 `CODEBUDDY_DATA_DIR`。
+
+```bash
+cd apps/server
+uv sync --locked
+export CODEBUDDY_DATA_DIR="$(mktemp -d)"
+uv run --locked alembic upgrade head
+uv run --locked alembic current --check-heads
+uv run --locked alembic check
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
+```
+
+初始迁移后，`alembic current --check-heads` 显示 `0001 (head)`。应用和 Alembic 共用目录锁，运行迁移或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+
+日志中的 `database=ok migration=0001` 表示数据库检查通过。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。M0-01 没有 HTTP 路由。按 Ctrl+C 关闭后可再次执行启动命令。
+
+### 后端检查与构建
+
+在已完成 `uv sync --locked` 的 `apps/server` 中执行。pytest 使用独立临时库和回环地址的随机端口。
+
+```bash
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked pyright
+uv run --locked pytest -q
+```
+
+后端随源码部署。在独立版本目录的 `apps/server` 中安装运行依赖并检查字节码编译，迁移和服务进程直接调用虚拟环境内的程序，见[部署说明](../operations/deployment.md#运行环境)。
+
+```bash
+uv sync --locked --no-dev
+.venv/bin/python -m compileall -q app migrations
+```
+
+### 后续模块联调
 
 1. 在独立数据目录准备文件数据库和模拟上游。用多连接复核[SQLite 事务](../data/schema.md#事务)。
 2. 启动单实例服务，确认迁移版本、目录锁和心跳。以固定样例触发同步，跟踪请求 ID、任务 ID、代次和分页检查点。

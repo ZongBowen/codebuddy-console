@@ -8,7 +8,7 @@ source_of_truth: "../architecture/system-overview.md"
 
 # 运行配置与来源
 
-本页列出部署需要提供的配置及建议初值。配置名以用途描述，实际环境变量和配置文件格式随实现补齐。
+本页列出部署需要提供的配置及建议初值。[M0-01 本地启动](../architecture/development.md#m0-01-本地启动)只读取 `CODEBUDDY_DATA_DIR`。企业相关参数在接入功能启用时配置。
 
 ## 部署输入
 
@@ -19,7 +19,8 @@ source_of_truth: "../architecture/system-overview.md"
 | 企业时区 | `Asia/Shanghai` | 企业配置，影响整日区间转换 |
 | 运行环境 | Linux、systemd、uv，内部 HTTPS 入口，单个 Uvicorn worker | [服务部署与发布](deployment.md#运行环境) |
 | 账户通知 | 首版无需 SMTP 配置，邮箱用作登录标识 | [初始化和人工交付](../product/workflows/accounts.md#初始化和人工交付) |
-| 数据目录、备份位置 | 本地持久化数据目录，备份另存，凭据独立管理 | 运维配置，路径依环境指定 |
+| 数据目录 | `CODEBUDDY_DATA_DIR` 必填，指向版本目录外的本地持久化绝对路径。目录锁和 `console.sqlite3` 使用解析符号链接和 `..` 后的同一实际目录。首次升级可创建目录 | 迁移进程和服务进程使用同一环境变量 |
+| 备份位置 | 备份另存，凭据独立管理 | 运维配置，路径依环境指定 |
 | 数据保留期限 | 由企业确认后配置 | [保留期限](../data/retention.md#保留期限) |
 
 ## 运行参数
@@ -34,7 +35,7 @@ source_of_truth: "../architecture/system-overview.md"
 | 调额预览有效期 | 10 分钟 | 调额配置，适用于[首次确认](../product/workflows/quota-adjustment.md#预览和确认) |
 | 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |
 | 回查观察窗口、退避和最大尝试次数 | 待联调 | 接入维护者依据 C4、C5 在 M3 确认 |
-| 写锁等待和任务并发 | 有界，具体数值待测 | 后端与运维依据 M2 负载结果确认 |
+| 写锁等待和任务并发 | M0-01 每个 SQLite 连接忙等待上限为 5 秒，任务并发待测 | 后端与运维依据 M2 负载结果确认 |
 
 ## 接入配置变更
 

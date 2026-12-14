@@ -8,7 +8,7 @@ source_of_truth: "domain-model.md"
 
 # 数据库表与持久化约束
 
-以下是拟议结构。领域关系见[领域模型](domain-model.md)。实现后以 SQLAlchemy 模型描述目标结构，用 Alembic 迁移追溯已发布数据库，保留本页的查询场景和约束依据。
+[M0-01 的迁移基线](../../apps/server/migrations/versions) 为 `0001`，仅创建 Alembic 管理的 `alembic_version` 表。以下业务结构仍为提案。领域关系见[领域模型](domain-model.md)。实现后以 SQLAlchemy 模型描述目标结构，用 Alembic 迁移追溯已发布数据库，保留本页的查询场景和约束依据。
 
 ## 持久化约束
 

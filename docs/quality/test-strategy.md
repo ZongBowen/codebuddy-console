@@ -8,7 +8,7 @@ source_of_truth: "../product/scope.md"
 
 # 测试策略与权限回归
 
-按[里程碑](../product/scope.md#交付计划)组织验证。每次运行按[验收清单](acceptance.md)记录版本、测试位置和证据。以下是计划，尚无可执行的应用测试。
+按[里程碑](../product/scope.md#交付计划)组织验证。[M0-01 后端测试](../../apps/server/tests)已覆盖临时库迁移、启动检查和多进程互斥，运行方式见[后端检查与构建](../architecture/development.md#后端检查与构建)。其余场景按以下计划实施，正式验收按[验收清单](acceptance.md)记录版本、测试位置和证据。
 
 ## 测试分层
 

@@ -62,6 +62,9 @@ local_settings.py
 db.sqlite3
 db.sqlite3-journal
 
+# CodeBuddy 本地代码评审记录
+/reviews/
+
 # Flask stuff:
 instance/
 .webassets-cache

@@ -2,17 +2,33 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
 # 控制台接口约定
 
-所有端点均为设计草案，尚未在运行服务中验证。
+## 已实现接口
 
-浏览器同源访问 `/api/v1`。下表省略前缀，权限编号见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象。外部 UUID 仅供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
+[M0-04](../../specs/m0/tasks.md#m0-04-接口契约和前端构建) 首次导出契约，`info.version` 为 `0.1.0`。已实现的端点见[接口参考](api-reference.md)和 [OpenAPI 定义](openapi.yaml)。该版本用于本地核对，尚未发布。
+
+`GET /api/v1/health` 是公开的本地响应检查，无参数和请求体。成功返回 `200`，禁止缓存。三个字段都必填且不可为空值，`requestId` 每次重新生成。示例使用虚构 ID。
+
+```json
+{
+  "data": {"status": "ok"},
+  "meta": {},
+  "requestId": "28b6bfef-9a28-4c92-86cf-707b92387121"
+}
+```
+
+该接口无业务错误，不访问数据库或上游，也不提供 P7 接入诊断。其他方法如 POST 返回 405。页面只接受原请求直接返回的 `200` 和 `application/json`，允许带字符集参数。遇到重定向、超时、其他状态码或响应格式异常时提示重试，保留上次成功时间和请求 ID。服务启动检查另见[开发指南](../architecture/development.md#m0-01-本地启动)。
 
 ## 接口目录
+
+以下业务端点均为设计草案，尚未开放。M0-04 新增的本地检查与目录中的方法和路径无重叠。
+
+浏览器同源访问 `/api/v1`。下表省略前缀，权限编号见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象。外部 UUID 仅供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
 
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
@@ -91,9 +107,9 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 ## 生成与切换
 
-实现后从 FastAPI 路由和 Pydantic 模型导出 OpenAPI，生成前端类型和接口参考。手写文档保留调用顺序、错误恢复、幂等语义和示例。参见 [FastAPI OpenAPI 生成机制](https://fastapi.tiangolo.com/how-to/extending-openapi/)。
+[生成脚本](../../apps/server/scripts/contracts.py)从 FastAPI 路由和 Pydantic 模型导出 [OpenAPI](openapi.yaml)，生成[接口参考](api-reference.md)与[前端类型](../../apps/web/src/api/schema.d.ts)。执行方式见[契约和前端构建](../architecture/development.md#m0-04-契约和前端构建)。手写文档保留调用顺序、错误恢复、幂等语义和示例。参见 [FastAPI OpenAPI 生成机制](https://fastapi.tiangolo.com/how-to/extending-openapi/)。
 
-目标文件为 `docs/contracts/openapi.yaml`。导出第一份可重复生成的契约后，先比对草案中的方法、路径、字段、错误和权限。比对通过的端点在手写文档中保留语义与示例，链接到生成结果。尚无实现的端点继续标为提案。生成文件带来源说明，由构建过程更新，禁止手改后再反向维护模型。
+新增端点时逐项比对草案中的方法、路径、字段、错误和权限。比对通过的端点移至已实现接口，链接到生成结果。尚无实现的端点继续标为提案。生成文件带来源说明，由生成脚本更新，禁止手改后再反向维护模型。
 
 各端点在对应里程碑补齐必填项、字段类型、空值、权限和错误响应。标注首个生成版本与验证记录，见[A18](../quality/acceptance.md#r6)。
 

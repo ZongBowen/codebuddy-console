@@ -17,7 +17,7 @@ M0-01 依照[开发指南](../../docs/architecture/development.md)在 `apps/serv
 - 迁移和应用先将 `CODEBUDDY_DATA_DIR` 中的符号链接和 `..` 解析为实际目录，再用同一路径检查文件、锁定目录和连接 SQLite。在 Linux 上对目录本身取得非阻塞独占锁，持有到数据库连接关闭。启动失败和正常关闭均释放锁。
 - 初始迁移只建立 Alembic 版本基线。显式迁移可建库和启用 WAL，`alembic current --check-heads` 和 `alembic check` 只读现有库，缺库时失败。使用同步 SQLAlchemy 连接，按[事务约定](../../docs/data/schema.md#事务)验证 WAL、外键和有界忙等待。
 - [Alembic 执行入口](../../apps/server/migrations/env.py)在写迁移前显式执行 `BEGIN IMMEDIATE`，将表、索引和版本更新放入同一事务。以 `0001` 升级到 `0002` 为例，中途失败应回到 `0001` 并能直接重试。只读诊断不取得写锁。
-- FastAPI 启动时核对库中版本与迁移脚本的唯一最新版本。检查失败则终止启动，升级须显式执行。日志分别显示数据库检查结果与迁移版本、Uvicorn 监听地址。只有监听成功才确认服务就绪，不新增 HTTP 路由。
+- FastAPI 启动时核对库中版本与迁移脚本的唯一最新版本。检查失败则终止启动，升级须显式执行。日志分别显示数据库检查结果与迁移版本、Uvicorn 监听地址。只有监听成功才确认服务就绪，M0-01 不依赖 HTTP 路由。
 
 ## 只读接入
 
@@ -37,6 +37,8 @@ M0-02、M0-03 复用 [CodeBuddy 适配器](../../docs/architecture/system-overvi
 
 ## 契约和构建
 
-M0-04 在后端入口可用后即可开展。按[生成与切换](../../docs/contracts/api-guidelines.md#生成与切换)从实际路由导出 OpenAPI，生成前端类型。`apps/web` 按[工程工具](../../docs/architecture/development.md#工程工具)分别执行类型检查、ESLint 和构建，用最小页面验证同源服务。
+M0-04 在现有后端入口上增加一个公开的 `GET /api/v1/health`。按[成功响应约定](../../docs/contracts/api-guidelines.md#分页和错误)返回固定的 `data.status`、空 `meta` 和每次生成的 `requestId`，禁止缓存。应用只在有构建产物时提供 `/` 和 `/assets`，静态路由不进入 API 契约，保留未知路径的 404。
 
-重复生成后检查差异。将迁移、构建和文档检查纳入 [A18](../../docs/quality/acceptance.md#r6)，文档检查覆盖 `AGENTS.md`、`docs/` 和 `specs/`。尚无已发布版本时单列无法执行的升级与兼容性检查。
+按[生成与切换](../../docs/contracts/api-guidelines.md#生成与切换)离线调用应用的 `openapi()`，从同一份定义生成 YAML 和接口参考。类型生成器独立锁定依赖，读取 YAML，`apps/web` 只引用生成声明。用临时目录重复生成，逐文件与仓库副本比较，检查时不覆盖已有文件。
+
+`apps/web` 按[工程工具](../../docs/architecture/development.md#工程工具)分别执行 ESLint、类型检查、Vitest 和 Vite 构建。用 Playwright 和 Chrome 在临时库、回环地址上验证生产构建、同源请求和失败恢复。将迁移、构建和文档检查纳入 [A18](../../docs/quality/acceptance.md#r6)，文档检查覆盖 `AGENTS.md`、`docs/` 和 `specs/` 的相对链接和标题锚点。尚无已发布版本时单列无法执行的升级与兼容性检查。

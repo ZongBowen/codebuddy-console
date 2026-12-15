@@ -2,7 +2,7 @@
 title: 部署与发布
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -12,12 +12,14 @@ source_of_truth: "../architecture/system-overview.md"
 
 首版仅支持 Linux + systemd + uv。部署目标是单台服务器，暂不提供 Docker 镜像或其他部署方式。TLS 由内部入口终结。上线前在目标机核实 CodeBuddy API 连通性、代理要求和依赖获取方式。
 
-- 构建端按[开发指南](../architecture/development.md#依赖管理)生成静态文件，随应用发布，由 FastAPI 同源提供。生产服务无需启动 Node.js。
+- 构建端按[开发指南](../architecture/development.md#m0-04-契约和前端构建)生成静态文件。将整个 `apps/web/dist` 随应用放入版本目录，保留与 `apps/server` 的相对位置，启动前核对 `index.html` 和 `assets/`。由 FastAPI 同源提供，生产服务无需启动 Node.js。
 - 部署时在版本目录下的 `apps/server` 执行 `uv sync --locked --no-dev`，确保 Uvicorn 和 Alembic 在生产环境可用。应用、静态文件、依赖锁文件和迁移版本配套发布。
 - systemd 使用专用服务账户，工作目录设为该版本的 `apps/server`，通过虚拟环境内 Uvicorn 的绝对路径启动单个 worker。依赖同步和迁移在发布阶段完成，服务重启不重新安装依赖。
 - 数据目录独立于版本目录，SQLite 文件保存在本地持久化磁盘。数据、备份、凭据分开管理。启动检查迁移版本、目录锁、数据库连接、后台心跳。上游可用性单独报告。
 
 [M0-01](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移) 已验证后端基础。设置[数据目录](configuration.md#部署输入)后，停服执行 `.venv/bin/alembic upgrade head` 和 `.venv/bin/alembic current --check-heads`，随后以 `.venv/bin/uvicorn app.main:app --workers 1 --lifespan on` 启动。应用启动时取得目录锁，检查数据库版本和 WAL 模式。按[启动日志](../architecture/development.md#m0-01-本地启动)核对迁移版本和监听地址，监听成功后才确认服务就绪。检查失败时见[故障手册](incident-runbook.md#定位故障)。心跳、上游检查和 systemd 部署演练尚未验证。
+
+[M0-04](../../specs/m0/tasks.md#m0-04-接口契约和前端构建) 可打开 `/` 核对静态资源和[本地响应](../contracts/api-guidelines.md#已实现接口)。若接口响应正常但首页返回 404，检查静态文件是否配套，补齐后重启服务。企业接入和后台心跳需另行检查。
 
 ## 首次部署
 

@@ -1,0 +1,51 @@
+# 由 apps/server/app/main.py 的 FastAPI 路由和模型生成，请勿手改。
+openapi: 3.1.0
+info:
+  title: CodeBuddy 内部控制台
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      summary: 检查本地服务响应
+      description: 公开只读，仅确认本地接口可以响应。不查询数据库或企业服务。
+      operationId: getHealth
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  schemas:
+    HealthData:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+      type: object
+      required:
+      - status
+      title: HealthData
+    HealthMeta:
+      properties: {}
+      additionalProperties: false
+      type: object
+      title: HealthMeta
+    HealthResponse:
+      properties:
+        data:
+          $ref: '#/components/schemas/HealthData'
+        meta:
+          $ref: '#/components/schemas/HealthMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      type: object
+      required:
+      - data
+      - meta
+      - requestId
+      title: HealthResponse

@@ -8,7 +8,7 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)和 [M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)。前端、业务端点和生成契约仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)和 [M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -16,7 +16,8 @@ source_of_truth: "system-overview.md"
 | --- | --- |
 | [`specs/`](../../specs/README.md) | 按里程碑和变更查找规格、设计和任务进度 |
 | [`docs/`](../README.md) | 查阅业务规则、技术约束、契约和验证记录 |
-| `apps/web` | 页面与任务轮询。检查生成类型、接口请求 ID、查询 ID 和浏览器反馈 |
+| [apps/web](../../apps/web) | 服务状态页、同源请求和浏览器测试。按生成声明核对响应与请求 ID |
+| [tools/openapi](../../tools/openapi) | 与应用分开安装和锁定的 TypeScript 类型生成器 |
 | [后端入口](../../apps/server/app/main.py) 与 [app/core](../../apps/server/app/core) | FastAPI 生命周期、运行配置、数据目录锁和数据库连接。后续加入请求上下文、身份、事务与错误处理 |
 | `apps/server/app/` 下的业务模块 | 按[模块边界](system-overview.md#模块边界)组织，领域测试用固定时钟和模拟适配器 |
 | [成员目录](../../apps/server/app/directory)和 [CodeBuddy 适配器](../../apps/server/app/integrations/codebuddy) | 通过模拟上游重放完整分页、跨页变更和错误，检查暂存与发布 |
@@ -59,7 +60,7 @@ source_of_truth: "system-overview.md"
 
 临时 TS/TSX 样例通过严格依赖安装和锁文件重装。`pnpm exec tsc --version` 返回 7.0.2，`pnpm exec tsc6 --version` 返回 6.0.3。前者检出类型不匹配，ESLint 通过后者的 API 检出未使用变量和未处理的 Promise。类型感知规则受 TS 6 语义限制。升级时核对[官方支持范围](https://typescript-eslint.io/users/dependency-versions/)，复测这些用例和前端构建后再移除别名。
 
-OpenAPI 类型生成工具单独安装和锁定。`openapi-typescript` 7.13.0 依赖 TS 5.x，放在独立工具目录运行，只将生成的声明交给前端检查，避免影响应用和 ESLint 的依赖解析。上述临时样例使用生成的声明完成了类型检查和 Vite 生产构建。
+M0-04 按此方案将依赖锁定在[应用锁文件](../../apps/web/pnpm-lock.yaml)。`openapi-typescript` 7.13.0 与 TS 5.9.3 单独使用[工具锁文件](../../tools/openapi/pnpm-lock.yaml)，只将生成的声明交给前端检查，避免影响应用和 ESLint 的依赖解析。
 
 ## 构建与调试
 
@@ -100,6 +101,37 @@ uv run --locked pytest -q tests/test_usage.py
 ```
 
 [只读测试](../../apps/server/tests/test_usage.py)向 [UsageReader](../../apps/server/app/usage/reader.py) 注入 [CodeBuddyClient](../../apps/server/app/integrations/codebuddy/client.py)。`cycle()` 返回周期观测，空周期的 `window` 为 `None`。`usage()` 接受成员 UUID 和带时区的时间窗口，返回实际区间、分页记录及对账结果。`limits()` 单独读取限额。调试时对照[时间假设](../contracts/codebuddy-integration.md#c2-时间假设)和[四人样例](../product/workflows/usage.md#四人对账样例)。这些服务没有开放 HTTP 路由。
+
+### M0-04 契约和前端构建
+
+以下命令均从仓库根目录执行。使用 Node.js 26、pnpm 12.28.0、Python 3.14 和 uv。浏览器测试使用本机稳定版 Chrome，可用 `CHROME_PATH` 指定 Linux 可执行文件的绝对路径。
+
+首次安装依赖后检查文档和生成结果。只有修改路由或模型时才需要去掉 `--check` 更新生成物。
+
+```bash
+uv sync --directory apps/server --locked
+pnpm --dir tools/openapi install --frozen-lockfile --strict-peer-dependencies
+pnpm --dir apps/web install --frozen-lockfile --strict-peer-dependencies
+uv run --directory apps/server --locked python -m scripts.check_docs
+uv run --directory apps/server --locked python -m scripts.contracts --check
+```
+
+[生成脚本](../../apps/server/scripts/contracts.py)无需数据目录或运行中的服务。执行 `uv run --directory apps/server --locked python -m scripts.contracts` 会写入 [OpenAPI](../contracts/openapi.yaml)、[接口参考](../contracts/api-reference.md)和[前端类型](../../apps/web/src/api/schema.d.ts)。带 `--check` 时在两个临时目录重复生成，再与工作区逐字节比较。生成物缺失、过期或两次结果不同均返回非零退出码。草案的切换见[接口约定](../contracts/api-guidelines.md#生成与切换)。
+
+单独检查前端时依次执行以下命令。Playwright 启动临时库和随机回环端口的单实例服务，测试使用上一步构建的 `apps/web/dist`。
+
+```bash
+pnpm --dir apps/web format:check
+pnpm --dir apps/web lint
+pnpm --dir apps/web typecheck
+pnpm --dir apps/web test
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e
+```
+
+本地调试可按 [M0-01](#m0-01-本地启动) 在构建完成后启动后端，打开日志中的实际监听地址。应用创建时检测 `apps/web/dist/index.html` 和 `assets/`，两者齐全时提供首页和静态资源。没有构建产物时仍可启动后端并访问 `GET /api/v1/health`。开发时如需热更新，将后端端口改为 8000，在另一个终端运行 `pnpm --dir apps/web dev`，由 Vite 代理 `/api`。
+
+运行 `bash scripts/check.sh` 可从锁文件开始复现[全部本地检查](../../scripts/check.sh)。脚本检查文档、契约、后端静态规则与编译，使用临时目录检查迁移、模型一致性和 pytest，再执行前端各项检查。当前缺少上个发布版，不能据此判断跨版本接口兼容性和发布库升级结果。
 
 ### 后端检查与构建
 

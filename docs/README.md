@@ -2,7 +2,7 @@
 title: CodeBuddy 内部控制台文档
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "req-original.md"
 ---
 
@@ -36,7 +36,7 @@ source_of_truth: "req-original.md"
 | --- | --- |
 | 产品 | [范围和需求](product/scope.md#范围和需求)、[交付计划](product/scope.md#交付计划)、[权限矩阵](product/roles-and-permissions.md)、[页面与交互](product/pages.md)。业务流程分别维护[账户与成员同步](product/workflows/accounts.md)、[研发处与调处](product/workflows/departments.md)、[用量与看板](product/workflows/usage.md)、[额度调整](product/workflows/quota-adjustment.md) |
 | 架构 | [系统架构](architecture/system-overview.md)、[后台任务](architecture/runtime-flows.md)、[开发指南](architecture/development.md)。[决策模板](architecture/decisions/template.md)及[单机架构](architecture/decisions/ADR-0001-fastapi-sqlite.md)、[归属历史](architecture/decisions/ADR-0002-department-history.md)、[后台执行器](architecture/decisions/ADR-0003-background-jobs.md)三份决策记录 |
-| 契约 | [控制台接口](contracts/api-guidelines.md)维护拟议字段和调用约定，[上游接入](contracts/codebuddy-integration.md)维护外部定义、映射和企业差异。实现后按[生成与切换](contracts/api-guidelines.md#生成与切换)导出 `contracts/openapi.yaml` |
+| 契约 | [控制台接口](contracts/api-guidelines.md)区分已实现端点与草案。[OpenAPI 定义](contracts/openapi.yaml)和[接口参考](contracts/api-reference.md)从实际路由生成。[上游接入](contracts/codebuddy-integration.md)维护外部定义、映射和企业差异 |
 | 数据 | [领域模型](data/domain-model.md)说明对象关系，[持久化约束](data/schema.md)说明表、索引和事务，[保留策略](data/retention.md)集中记录清理条件和期限 |
 | 安全 | [身份认证](security/authentication.md)维护令牌和会话，[服务端授权](security/authorization.md)引用 P 编号落实对象范围和任务检查 |
 | 运维 | [部署与发布](operations/deployment.md)、[配置与来源](operations/configuration.md)、[备份与恢复](operations/backup-restore.md)、[故障处置手册](operations/incident-runbook.md) |

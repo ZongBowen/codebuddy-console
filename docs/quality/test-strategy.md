@@ -41,7 +41,9 @@ source_of_truth: "../product/scope.md"
 
 ## 持续检查
 
-文档阶段检查 [Codex 指引](../../AGENTS.md)、[项目文档](../README.md)和[规格目录](../../specs/README.md)的相对链接与标题锚点。核对文档元信息、样例和编号映射，确保规格中的通过条件有对应任务，任务能追溯到适用的验收或联调记录。
+[本地检查脚本](../../scripts/check.sh)检查 [Codex 指引](../../AGENTS.md)、[项目文档](../README.md)和[规格目录](../../specs/README.md)的相对链接与标题锚点。另行核对文档元信息、样例和编号映射，确保规格中的通过条件有对应任务，任务能追溯到适用的验收或联调记录。
+
+[M0-04 本地检查](../architecture/development.md#m0-04-契约和前端构建)覆盖 A18 的基础部分。[后端测试](../../apps/server/tests/test_web.py)核对路由、生成物漂移和断链，测试缺少构建产物时的服务行为。[Vitest](../../apps/web/src/api/health.test.ts)核对同源请求、媒体类型和响应字段。[Playwright](../../apps/web/e2e/health.spec.ts)在 Chrome 中检查生产静态资源和真实本地接口，模拟同源 302 和 503，验证失败时保留上次成功记录、键盘焦点和连续重试行为。发布版兼容性比较和从发布库升级仍待验证。
 
 实现后使用[工程工具](../architecture/development.md#工程工具)分别验证格式、静态规则、类型与测试，前端单独运行类型检查和 Vite 构建。按[变更检查](../architecture/development.md#同一次变更需要检查什么)启用契约差异、迁移、恢复和角色测试。[C1–C5](../contracts/codebuddy-integration.md#企业联调记录)的目标环境证据与模拟测试分别记录。
 

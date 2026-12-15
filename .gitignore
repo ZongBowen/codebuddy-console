@@ -69,6 +69,12 @@ console.sqlite3-*
 # CodeBuddy 本地代码评审记录
 /reviews/
 
+# 前端与接口生成工具
+node_modules/
+.pnpm-store/
+/apps/web/test-results/
+/apps/web/playwright-report/
+
 # Flask stuff:
 instance/
 .webassets-cache

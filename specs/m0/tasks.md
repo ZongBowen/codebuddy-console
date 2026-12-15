@@ -81,9 +81,24 @@ source_of_truth: "spec.md"
 
 关联 R6、A18。参考[契约切换](../../docs/contracts/api-guidelines.md#生成与切换)和[前端工具链](../../docs/architecture/development.md#工程工具)。后端入口可用后即可开始。
 
-- [ ] 从实际路由导出 OpenAPI，独立生成前端类型。相同输入重复生成无差异，未实现的接口保留草案状态。
-- [ ] 在 `apps/web` 验证锁文件安装、ESLint、TS 7 类型检查、测试和 Vite 构建。用最小页面验证同源静态资源与已实现的接口。
-- [ ] 将文档链接、生成结果、迁移与构建检查做成可重复运行的命令，记录哪些 A18 条件仍需已发布版本才能验证。
+- [x] 从实际路由导出 OpenAPI 和接口参考，独立生成前端类型。相同输入重复生成无差异，未实现的接口保留草案状态。
+- [x] 在 `apps/web` 验证锁文件安装、ESLint、TS 7 类型检查、测试和 Vite 构建。用最小页面验证同源静态资源、只读 `GET /api/v1/health` 和失败重试，检查无构建产物及未知 API 的行为。
+- [x] 将文档链接、生成结果、迁移与构建检查做成可重复运行的命令，记录哪些 A18 条件仍需已发布版本才能验证。
+
+2026-12-15 在 Linux 上按[开发指南](../../docs/architecture/development.md#m0-04-契约和前端构建)运行 [`bash scripts/check.sh`](../../scripts/check.sh) 通过。使用临时 SQLite 库、回环地址和 Chrome 159，未访问企业服务。
+
+- [首份契约](../../docs/contracts/openapi.yaml)的 `info.version` 为 `0.1.0`，仅包含本地响应检查。业务端点保留在[草案目录](../../docs/contracts/api-guidelines.md#接口目录)。OpenAPI、[接口参考](../../docs/contracts/api-reference.md)和[前端声明](../../apps/web/src/api/schema.d.ts)重复生成两次，与工作区逐字节一致。
+- [后端专项 7 项](../../apps/server/tests/test_web.py)、全量 128 项通过。验证生成物缺失或过期时报错且不覆盖文件、文档断链与失效锚点、无前端产物启动、未知接口 404 和健康接口拒绝 POST。文档相对链接与标题、uv 锁文件安装、Ruff、Pyright 和字节码编译均通过。空库升级至 `0002 (head)`，Alembic 版本与结构检查通过，[迁移回归](../../apps/server/tests/test_directory_migration.py)覆盖外键和唯一约束。
+- 使用 Node.js 26.15.0、pnpm 12.28.0，应用与生成工具分别通过冻结锁文件安装。Prettier、ESLint、TS 7.0.2 类型检查、[Vitest 7 项](../../apps/web/src/api/health.test.ts)和 Vite 生产构建通过。临时反例中 TS 7 检出不符合生成声明的状态值，使用 TS 6 API 的 ESLint 检出未使用变量与未处理的 Promise。
+- [Playwright 2 项](../../apps/web/e2e/health.spec.ts)通过。首页、脚本、样式和 API 同源，页面显示实际请求 ID。模拟 503 时保留上次成功记录，键盘重试后 ID 更新。另验证 Vite 开发代理可访问本地接口。
+
+2026-12-15 评审修复。补充回归用例后，修复前 Vitest 4 项失败、Playwright 3 项失败。修复后 `bash scripts/check.sh` 全部通过，含后端 128 项、Vitest 11 项和 Playwright 4 项。另在 Chrome 连续运行 3 轮，12 次均通过。
+
+- [x] CR-001 [浏览器测试](../../apps/web/e2e/health.spec.ts)验证收到同源 302 时不请求跳转目标，提示重试，上次成功时间和请求 ID 保持不变。
+- [x] CR-002 [响应校验测试](../../apps/web/src/api/health.test.ts)验证拒绝 `text/plain`、`application/jsonp` 和缺少媒体类型的 JSON，接受带字符集参数、大小写混合的 `application/json`。
+- [x] CR-003 [键盘测试](../../apps/web/e2e/health.spec.ts)仅用一次 Tab 定位按钮。收到 503 后直接按 Enter 可重试，成功后焦点仍在按钮。请求进行中按 Enter 和空格不会重复发送。
+
+尚无上个发布版，未比较端点删除、必填项、类型与枚举变化，也未从已发布数据库升级。[A18 正式验收](../../docs/quality/acceptance.md#r6)留给 M3，企业只读联调留给 M0-05。
 
 ## M0-05 企业只读联调
 

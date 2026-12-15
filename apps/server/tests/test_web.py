@@ -1,0 +1,92 @@
+from pathlib import Path
+from uuid import UUID
+
+import httpx
+import pytest
+import yaml
+
+from app.main import app as server
+from app.main import create_app
+from scripts.check_docs import check_docs
+from scripts.contracts import REFERENCE, ROOT, SCHEMA, TYPES, verify_files
+
+
+def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
+    schema = server.openapi()
+    assert not data_dir.exists()
+    assert yaml.safe_load((ROOT / SCHEMA).read_bytes()) == schema
+    assert list(schema["paths"]) == ["/api/v1/health"]
+    assert list(schema["paths"]["/api/v1/health"]) == ["get"]
+
+
+@pytest.mark.parametrize("path", [SCHEMA, REFERENCE, TYPES])
+def test_missing_or_stale_output_fails_without_overwriting(tmp_path: Path, path: Path) -> None:
+    files = {path: (ROOT / path).read_bytes()}
+    copy = tmp_path / path
+    with pytest.raises(SystemExit, match=path.name):
+        verify_files(tmp_path, files)
+    assert not copy.exists()
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes(b"stale")
+    with pytest.raises(SystemExit, match=path.name):
+        verify_files(tmp_path, files)
+    assert copy.read_bytes() == b"stale"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("built", [True, False])
+async def test_same_origin_and_api_boundaries(
+    migrated_dir: Path, tmp_path: Path, built: bool
+) -> None:
+    dist = tmp_path / "dist"
+    if built:
+        (dist / "assets").mkdir(parents=True)
+        (dist / "index.html").write_text('<script src="/assets/main.js"></script>')
+        (dist / "assets/main.js").write_text("void 0")
+    app = create_app(dist)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        home = await client.get("/")
+        script = await client.get("/assets/main.js")
+        if built:
+            assert home.status_code == script.status_code == 200
+            assert "text/html" in home.headers["content-type"]
+            assert "/assets/main.js" in home.text
+            assert script.text == "void 0"
+        else:
+            assert home.status_code == script.status_code == 404
+        response = await client.get("/api/v1/health")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        request_id = response.json()["requestId"]
+        assert UUID(request_id).version == 4
+        assert response.json() == {"data": {"status": "ok"}, "meta": {}, "requestId": request_id}
+        assert (await client.get("/api/v1/health")).json()["requestId"] != request_id
+        assert (await client.post("/api/v1/health")).status_code == 405
+        for path in (
+            "/assets/missing.js",
+            "/api/v1/members",
+            "/api/v1/integration",
+            "/openapi.json",
+        ):
+            assert (await client.get(path)).status_code == 404
+        assert (await client.post("/api/v1/members/sync")).status_code == 404
+
+
+def test_docs_links_and_duplicate_anchors(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    specs = tmp_path / "specs"
+    docs.mkdir()
+    specs.mkdir()
+    (tmp_path / "AGENTS.md").write_text("[任务](specs/tasks.md#任务-1)\n")
+    (specs / "tasks.md").write_text("# 任务\n## 任务\n[文件](missing.md)\n")
+    (docs / "test.md").write_text(
+        "# 文件\n[本页](#文件)\n`[代码](missing.md)`\n"
+        "| 任务 |\n| --- |\n| [断链](../specs/tasks.md#过期) |\n"
+    )
+    errors = check_docs(tmp_path)
+    assert len(errors) == 2
+    assert "docs/test.md" in errors[0] and "标题锚点不存在" in errors[0]
+    assert "specs/tasks.md" in errors[1] and "missing.md" in errors[1]

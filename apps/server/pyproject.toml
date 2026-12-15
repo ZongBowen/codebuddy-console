@@ -15,8 +15,10 @@ dependencies = [
 [dependency-groups]
 dev = [
     "anyio>=4,<5",
+    "markdown-it-py>=4,<5",
     "pyright>=1.1.400,<2",
     "pytest>=9,<10",
+    "pyyaml>=6,<7",
     "ruff>=0.14,<1",
 ]
 
@@ -31,7 +33,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pyright]
-include = ["app", "migrations", "tests"]
+include = ["app", "migrations", "scripts", "tests"]
 pythonVersion = "3.14"
 pythonPlatform = "Linux"
 typeCheckingMode = "standard"

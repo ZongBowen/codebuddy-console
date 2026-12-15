@@ -1,0 +1,5 @@
+dist/
+test-results/
+playwright-report/
+pnpm-lock.yaml
+src/api/schema.d.ts

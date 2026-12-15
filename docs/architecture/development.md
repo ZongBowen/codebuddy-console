@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地运行 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)。前端、业务端点和生成契约仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)和 [M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)。前端、业务端点和生成契约仍按里程碑推进。
 
 ## 工程目录
 
@@ -19,7 +19,7 @@ source_of_truth: "system-overview.md"
 | `apps/web` | 页面与任务轮询。检查生成类型、接口请求 ID、查询 ID 和浏览器反馈 |
 | [后端入口](../../apps/server/app/main.py) 与 [app/core](../../apps/server/app/core) | FastAPI 生命周期、运行配置、数据目录锁和数据库连接。后续加入请求上下文、身份、事务与错误处理 |
 | `apps/server/app/` 下的业务模块 | 按[模块边界](system-overview.md#模块边界)组织，领域测试用固定时钟和模拟适配器 |
-| `apps/server/app/integrations/codebuddy` | 将脱敏响应作为契约样例，重放成功、部分返回和业务错误 |
+| [成员目录](../../apps/server/app/directory)和 [CodeBuddy 适配器](../../apps/server/app/integrations/codebuddy) | 通过模拟上游重放完整分页、跨页变更和错误，检查暂存与发布 |
 | [apps/server/migrations](../../apps/server/migrations) | Alembic 迁移，验证空库、已发布版本升级和回退后的业务约束 |
 
 ## 依赖管理
@@ -77,9 +77,29 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-初始迁移后，`alembic current --check-heads` 显示 `0001 (head)`。应用和 Alembic 共用目录锁，运行迁移或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前迁移后，`alembic current --check-heads` 显示 `0002 (head)`。已有 `0001` 库也要执行升级。应用和 Alembic 共用目录锁，运行迁移或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-日志中的 `database=ok migration=0001` 表示数据库检查通过。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。M0-01 没有 HTTP 路由。按 Ctrl+C 关闭后可再次执行启动命令。
+日志中的 `database=ok migration=0002` 表示数据库检查通过。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+
+### M0-02 模拟成员同步
+
+在 `apps/server` 完成 `uv sync --locked` 后执行。测试自行创建临时文件库和 HTTPX 模拟上游，无需启动服务或配置企业凭据。
+
+```bash
+uv run --locked pytest -q tests/test_directory.py tests/test_directory_migration.py
+```
+
+[同步测试](../../apps/server/tests/test_directory.py)按企业共享一个 `DirectorySync` 实例，调用 `await service.sync()` 得到已发布的轮次 ID。上游基址、客户端和虚构凭据由测试注入。检查点和采样时间见[目录表](../data/schema.md#m0-02-目录表)。此阶段未接入定时调度，启动服务不会请求上游，也不提供成员 HTTP 路由。
+
+### M0-03 模拟周期、用量和限额读取
+
+在 `apps/server` 完成 `uv sync --locked` 后执行。测试使用固定时钟、虚构 UUID 和 HTTPX 模拟上游，无需数据库、企业凭据或运行中的服务。
+
+```bash
+uv run --locked pytest -q tests/test_usage.py
+```
+
+[只读测试](../../apps/server/tests/test_usage.py)向 [UsageReader](../../apps/server/app/usage/reader.py) 注入 [CodeBuddyClient](../../apps/server/app/integrations/codebuddy/client.py)。`cycle()` 返回周期观测，空周期的 `window` 为 `None`。`usage()` 接受成员 UUID 和带时区的时间窗口，返回实际区间、分页记录及对账结果。`limits()` 单独读取限额。调试时对照[时间假设](../contracts/codebuddy-integration.md#c2-时间假设)和[四人样例](../product/workflows/usage.md#四人对账样例)。这些服务没有开放 HTTP 路由。
 
 ### 后端检查与构建
 

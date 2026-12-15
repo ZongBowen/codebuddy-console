@@ -2,7 +2,7 @@
 title: CodeBuddy 上游接入与联调
 status: proposed
 owner: 接入维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 ---
 
@@ -20,17 +20,42 @@ source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 | `POST /usage/members/limit-query` | 仅查询限量，姓名可为空，可返回最近操作人与时间 | 用于预览、写前复读和写后核实。企业版本明确不支持时才切换至已验证的汇总接口 |
 | `POST /usage/members/quota/update` | `limitType` 为 `limited` 或 `unlimited`。有限值 `newLimit` 是 1 至 999999999 的整数 | 发绝对值、UUID 和当前 `cycleType`。不限量时省略数值。逐批记录 `affectedCount` |
 
+## C1 成员读取与本地验证
+
+2026-12-14 按[公开定义](https://www.codebuddy.cn/apiDocs/api.yaml)核对成员字段。目录同步通过[共用客户端](../../apps/server/app/integrations/codebuddy/client.py)只发送 `GET /members?pageNum=1&pageSize=200` 并逐页递增。校验 HTTP 200、整数业务码 0、`data.pageNum`、`pageSize`、`totalCount` 和 `items`。[成员模型](../../apps/server/app/integrations/codebuddy/members.py)逐项读取 UUID `userId`、`userName` 和布尔值 `enabled`。缺少邮箱或为空时保存空值。`joinedAt` 缺失或为 `null` 时保存空值，有值时要求带时区的 RFC 3339 字符串，转为 UTC 保存。数字、纯数字字符串、无时区时间等无效字段会中止发布。
+
+M0-02 的初读遇到超时、429 或 5xx 时，丢弃本轮并从首页最多重试一次。超时或缺少 `Retry-After` 时默认等待 1 秒。收到该响应头时按提示等待，值为空、无法解析或超过本地 30 秒预算时直接结束。本轮已进入复查时，任何失败均暂缓发布。只记录错误分类和格式有效的 `requestId`。
+
+[模拟样例与结果](../../specs/m0/tasks.md#m0-02-只读成员同步)覆盖同名、空邮箱、禁用、换人、重新加入及分页失败。目标企业的返回格式、翻页稳定性和复查效果仍待 C1 联调。
+
 ## 周期边界
 
-`cycleMode` 区分订阅切分与自然月，`cycleType` 表示限量档位。当前定义中 `cycleEnd` 包含最后一秒，`nextCycleStart` 为下一秒，内部区间使用 `[cycleStart, nextCycleStart)`。字段关系异常时暂停依赖周期的操作并提示核对。汇总接口的 `endTime` 包含关系单独联调，根据结果决定是否转换排他终点。
+2026-12-15 按[公开定义](https://www.codebuddy.cn/apiDocs/api.yaml)核对 C2–C4 只读字段。`cycleMode` 为 `default` 时按订阅生效日切分，为 `natural_month` 时按自然月切分。`cycleType` 只表示限量档位。`cycleEnd` 包含最后一秒，`nextCycleStart` 为下一秒，内部区间使用 `[cycleStart, nextCycleStart)`。
+
+[周期映射](../../apps/server/app/integrations/codebuddy/usage.py)保留原始字段，另按 UTC 比较时间。三个时间字段均为空串时没有可用周期，仍可自定义查询。部分为空、缺少时区、区间倒置或末秒不相邻时报告异常，暂停依赖周期的操作。
+
+### C2 时间假设
+
+以下仅用于 [M0-03 模拟验证](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)。接入维护者在 M0-05 核对目标企业的精度、时区、累计截点和终点含义后再选用转换规则。
+
+- 模拟按整秒读取，起点包含。查询开始时固定排他终点，最晚到当前整秒的起点，跨批、翻页和重试共用，尚未开始的窗口不发送。请求用带 UTC 偏移量的时间。
+- 汇总查询的 `endTime` 语义待联调。调用方显式选择 `end_inclusive`。若包含终点，传排他终点减一秒。若排除终点，直接传排他终点。周期接口的末秒定义不能直接确定汇总接口的规则。
 
 ## 批量策略
 
 两个查询接口的 `pageSize` 上限均为 500。客户端建议初始每批读取 500 个 UUID、写入 20 个 UUID，实际批量按联调结果配置。公开定义中调额的 20 个限制针对 `userNames`。UUID 分批后仍须处理完整分页，`totalCount` 按有效用户数核对，另对无效名单和未返回成员对账。
 
+[M0-03 读取服务](../../apps/server/app/usage/reader.py)按 `userIds` 去重分批，空集合不请求。每批从第 1 页起核对页号、页大小、总数和 UUID。`invalidUserIds` 跨页去重，目标中另有未返回者单列。截断页保留已核实的成员并记录失败页。页号或页大小错误、总数漂移、批外 UUID 或重复时停止本批。即使分页参数异常，也先撤回本批前页中已发现冲突的用量和限额。每批记录采样起止、各页最终请求 ID 和脱敏错误。
+
+C3 只认非负 JSON 数值，直接按十进制解析 `totalUsed`。缺字段、空值、超出上游 `double` 指数范围的值均不计入覆盖人数。合计与人均按实际数位扩展精度，显示时再按[精度约定](../data/schema.md#时间与精度)统一舍入。仅依靠已知 UUID 无法验证[历史覆盖](../product/workflows/usage.md#历史覆盖与补查)，上游可查起点及离职成员可用性待企业联调。
+
 ## 限额字段和异常处理
 
 明确返回的 `cycleLimit: null` 表示不限量。旧版本的 `-1` 需联调确认后兼容。字段缺失或其他异常值标为未知。只读请求遇到限流、超时或服务端错误时有限退避，存在 `Retry-After` 时遵循服务提示。认证失败报告接入异常，参数错误直接定位输入。写入结果不明时走[中断与复核](../product/workflows/quota-adjustment.md#中断与复核)。
+
+C4 两个查询均按成员 UUID 识别，允许姓名为空。模拟按可设置范围将 1 至 999999999 的整数识别为有限值，忽略显示文本。限额查询保留上游最近操作人和操作时间，失败时不自动切换读取路径。
+
+C2–C4 的单次读取遇到超时、429 或 5xx 最多重试一次，沿用 C1 的等待预算。401、403 或仍未恢复的 429、5xx 会停止本次查询的后续批次。429 或 5xx 后重试若遇到超时、业务码或响应字段异常，仍停止后续批次，记录最后一次错误及可用的请求 ID。[模拟测试](../../apps/server/tests/test_usage.py)只允许周期 GET 和两种成员查询 POST。
 
 ## 企业联调记录
 

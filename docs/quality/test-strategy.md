@@ -2,13 +2,13 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "../product/scope.md"
 ---
 
 # 测试策略与权限回归
 
-按[里程碑](../product/scope.md#交付计划)组织验证。[M0-01 后端测试](../../apps/server/tests)已覆盖临时库迁移、启动检查和多进程互斥，运行方式见[后端检查与构建](../architecture/development.md#后端检查与构建)。其余场景按以下计划实施，正式验收按[验收清单](acceptance.md)记录版本、测试位置和证据。
+按[里程碑](../product/scope.md#交付计划)组织验证。[后端测试](../../apps/server/tests)已覆盖临时库迁移、启动检查、多进程互斥、[模拟成员同步](../architecture/development.md#m0-02-模拟成员同步)和[模拟周期、用量和限额读取](../architecture/development.md#m0-03-模拟周期用量和限额读取)，运行方式见[后端检查与构建](../architecture/development.md#后端检查与构建)。其余场景按以下计划实施，正式验收按[验收清单](acceptance.md)记录版本、测试位置和证据。
 
 ## 测试分层
 

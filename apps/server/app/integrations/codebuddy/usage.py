@@ -1,0 +1,120 @@
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    TypeAdapter,
+    field_validator,
+)
+from pydantic.alias_generators import to_camel
+
+_SECOND = timedelta(seconds=1)
+_TIMESTAMP = TypeAdapter(AwareDatetime)
+
+
+@dataclass(frozen=True)
+class TimeWindow:
+    start: datetime
+    end_exclusive: datetime
+
+    def __post_init__(self) -> None:
+        for value in (self.start, self.end_exclusive):
+            if value.utcoffset() is None or value.microsecond:
+                raise ValueError("查询边界须为带时区的整秒")
+        if self.start.astimezone(UTC) >= self.end_exclusive.astimezone(UTC):
+            raise ValueError("查询起点须早于实际终点")
+
+    def parameters(self, *, end_inclusive: bool) -> dict[str, str]:
+        end = self.end_exclusive.astimezone(UTC)
+        if end_inclusive:
+            end -= _SECOND
+        return {"startTime": self.start.astimezone(UTC).isoformat(), "endTime": end.isoformat()}
+
+
+def _boundary(value: str) -> datetime:
+    if not re.fullmatch(
+        r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:[Zz]|[+-]\d\d:\d\d)", value, re.ASCII
+    ):
+        raise ValueError("周期边界格式异常")
+    return _TIMESTAMP.validate_python(value).astimezone(UTC)
+
+
+class CycleData(BaseModel):
+    """保留上游原始字段，避免从档位推算边界。"""
+
+    model_config = ConfigDict(alias_generator=to_camel, frozen=True)
+
+    cycle_type: str = Field(pattern=r"\S")
+    cycle_mode: Literal["default", "natural_month"]
+    cycle_start: str
+    cycle_end: str
+    next_cycle_start: str
+
+    def window(self) -> TimeWindow | None:
+        if self.cycle_start == self.cycle_end == self.next_cycle_start == "":
+            return None
+        start = _boundary(self.cycle_start)
+        end = _boundary(self.cycle_end)
+        next_start = _boundary(self.next_cycle_start)
+        if next_start - end != _SECOND:
+            raise ValueError("周期末秒与下周期起点不相邻")
+        return TimeWindow(start, next_start)
+
+
+@dataclass(frozen=True)
+class MemberLimit:
+    kind: Literal["limited", "unlimited", "unknown"]
+    value: int | None = None
+
+
+class MemberReading(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, frozen=True)
+
+    user_id: UUID
+    total_used: Decimal | None = None
+    cycle_limit: MemberLimit = MemberLimit("unknown")
+    auth_status: str | None = None
+    operator_id: str | None = None
+    operator: str | None = None
+    operated_at: str | None = None
+
+    @field_validator("cycle_limit", mode="before")
+    @classmethod
+    def read_limit(cls, value: object) -> MemberLimit:
+        # 缺字段走 unknown 默认值，只有显式 null 进入不限量分支。
+        if value is None:
+            return MemberLimit("unlimited")
+        if type(value) is int and 1 <= value <= 999_999_999:
+            return MemberLimit("limited", value)
+        return MemberLimit("unknown")
+
+    @field_validator("total_used", mode="before")
+    @classmethod
+    def read_usage(cls, value: object) -> Decimal | None:
+        if type(value) is int:
+            value = Decimal(value)
+        if isinstance(value, Decimal) and value.is_finite():
+            if value.is_zero():
+                return Decimal(0)
+            # 上游声明为 double。拒绝超出其十进制指数范围的值，避免合计溢出或下溢。
+            if value > 0 and -324 <= value.adjusted() <= 308:
+                return value
+        return None
+
+
+class QueryPage(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel)
+
+    page_num: StrictInt
+    page_size: StrictInt
+    total_count: StrictInt = Field(ge=0)
+    items: list[MemberReading]
+    invalid_user_ids: list[UUID] = Field(default_factory=list)

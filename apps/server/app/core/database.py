@@ -47,7 +47,7 @@ def open_database(data_dir: Path, *, mode: Literal["ro", "rw", "rwc"] = "rw") ->
 
     with lock_directory(data_dir):
         url = URL.create("sqlite", database=path.as_uri(), query={"uri": "true", "mode": mode})
-        engine = create_engine(url, connect_args={"timeout": 5.0})
+        engine = create_engine(url, connect_args={"timeout": 5.0}, hide_parameters=True)
 
         @event.listens_for(engine, "connect")
         def configure_sqlite(db: sqlite3.Connection, _: ConnectionPoolEntry) -> None:

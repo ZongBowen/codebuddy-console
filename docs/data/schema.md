@@ -8,7 +8,7 @@ source_of_truth: "domain-model.md"
 
 # 数据库表与持久化约束
 
-[M0-01 的迁移基线](../../apps/server/migrations/versions) 为 `0001`，仅创建 Alembic 管理的 `alembic_version` 表。以下业务结构仍为提案。领域关系见[领域模型](domain-model.md)。实现后以 SQLAlchemy 模型描述目标结构，用 Alembic 迁移追溯已发布数据库，保留本页的查询场景和约束依据。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -29,6 +29,18 @@ source_of_truth: "domain-model.md"
 | `quota_batches`、`quota_operation_items` | 任务、发送意图、批次、成员、旧值、目标、回查、结果、释放时间 | 任务与成员唯一，未释放的成员只能被一个任务占用 |
 | `background_jobs`、`job_schedules` | 任务类型、业务对象、状态、执行代次、检查点、下次运行时间 | 活动任务去重，按状态与到期时间领取 |
 | `audit_logs` | 时间、操作者、角色、动作、对象、脱敏前后值、请求 ID | 应用仅追加，按企业、时间与对象查阅。更正通过新事件关联原记录 |
+
+## M0-02 目录表
+
+见[目录模型](../../apps/server/app/directory/models.py)和[迁移 0002](../../apps/server/migrations/versions/0002_成员目录与同步轮次.py)。业务字段由同步服务显式写入。
+
+| 表 | 字段和约束 | 读取或恢复 |
+| --- | --- | --- |
+| `directory_sync_runs` | `id` 标识轮次，部分唯一索引 `uq_directory_running` 限制每企业至多一轮 `running`。初读 `scan=1`，复查为 2。`page_num` 从 0 记录最后暂存页，`total_count` 首页前可空。`request_id` 与脱敏 `error` 可空 | 仅 `published` 有 `sampled_at`。按企业、状态及 `id` 倒序取最近发布的采样时间。`failed` 不刷新目录 |
+| `directory_sync_items` | 复合外键 `(enterprise_id, run_id)` 关联轮次，按企业、轮次、`scan`、`user_id` 唯一，`page_num` 从 1 开始 | 每页单独提交。发布或失败时清理本轮暂存，重启后的下次同步先使残留轮次失效，再从首页读取 |
+| `members` | 企业与 `user_id` 唯一。`user_name`、`enabled` 必填，`email`、`joined_at` 可空。与暂存表共用来源字段。`present` 表示在册，`version` 初始为 1，资料或在册状态变化时递增 | 读取在册名单需按企业和 `present` 筛选，禁用者仍可在册。离开时保留最后的来源资料和本地 ID，重新加入时复用。发布事务同时更新成员和轮次 |
+
+`0002` 降级到 `0001` 会删除三张表。只在临时库演练降级。恢复时使用[配套快照](../operations/backup-restore.md#恢复步骤)，检查[目录约束](../../apps/server/tests/test_directory_migration.py)并核对最近一次发布的成员和采样时间。
 
 ## 字段与默认值
 

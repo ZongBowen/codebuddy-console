@@ -2,7 +2,7 @@
 title: 验收清单与验证记录
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -14,7 +14,7 @@ source_of_truth: "../product/scope.md"
 
 ## R1
 
-[账户与成员](../product/workflows/accounts.md) · M1
+[账户与成员](../product/workflows/accounts.md) · M1。[M0-02 本地检查](../../specs/m0/tasks.md#m0-02-只读成员同步)仅覆盖 A04 的目录部分，登录与会话撤销待 M1 验证。
 
 | 编号 | 场景 | 可观察的通过条件 | 权限 | 测试位置与联调 | 验证版本 | 结果 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ source_of_truth: "../product/scope.md"
 
 ## R3
 
-[用量查询](../product/workflows/usage.md) · M2
+[用量查询](../product/workflows/usage.md) · M2。[M0-03 本地检查](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)覆盖 A07、A08 的模拟时间边界和分页对账，企业时间规则、已记录周期、授权与补查仍待验证。
 
 | 编号 | 场景 | 可观察的通过条件 | 权限 | 测试位置与联调 | 验证版本 | 结果 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ source_of_truth: "../product/scope.md"
 
 ## R4
 
-[额度调整](../product/workflows/quota-adjustment.md) · M3
+[额度调整](../product/workflows/quota-adjustment.md) · M3。[M0-03 本地检查](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)仅验证限额字段的只读映射，未执行调额或写后回查。
 
 | 编号 | 场景 | 可观察的通过条件 | 权限 | 测试位置与联调 | 验证版本 | 结果 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |

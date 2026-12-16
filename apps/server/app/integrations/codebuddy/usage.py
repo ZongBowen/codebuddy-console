@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -12,12 +12,22 @@ from pydantic import (
     Field,
     StrictInt,
     TypeAdapter,
+    ValidationInfo,
     field_validator,
 )
 from pydantic.alias_generators import to_camel
 
 _SECOND = timedelta(seconds=1)
 _TIMESTAMP = TypeAdapter(AwareDatetime)
+
+
+@dataclass(frozen=True)
+class ReadProfile:
+    """仅对联调确认过的企业启用相应差异。"""
+
+    daily_zone: tzinfo | None = None
+    batch_per_page: bool = False
+    legacy_unlimited: bool = False
 
 
 @dataclass(frozen=True)
@@ -32,11 +42,14 @@ class TimeWindow:
         if self.start.astimezone(UTC) >= self.end_exclusive.astimezone(UTC):
             raise ValueError("查询起点须早于实际终点")
 
-    def parameters(self, *, end_inclusive: bool) -> dict[str, str]:
+    def parameters(self, *, end_inclusive: bool, zone: tzinfo = UTC) -> dict[str, str]:
         end = self.end_exclusive.astimezone(UTC)
         if end_inclusive:
             end -= _SECOND
-        return {"startTime": self.start.astimezone(UTC).isoformat(), "endTime": end.isoformat()}
+        return {
+            "startTime": self.start.astimezone(zone).isoformat(),
+            "endTime": end.astimezone(zone).isoformat(),
+        }
 
 
 def _boundary(value: str) -> datetime:
@@ -88,12 +101,16 @@ class MemberReading(BaseModel):
 
     @field_validator("cycle_limit", mode="before")
     @classmethod
-    def read_limit(cls, value: object) -> MemberLimit:
-        # 缺字段走 unknown 默认值，只有显式 null 进入不限量分支。
+    def read_limit(cls, value: object, info: ValidationInfo) -> MemberLimit:
+        # 缺字段走 unknown 默认值。旧版整数 -1 仅按已验证的配置兼容。
         if value is None:
             return MemberLimit("unlimited")
-        if type(value) is int and 1 <= value <= 999_999_999:
-            return MemberLimit("limited", value)
+        if type(value) is int:
+            if 1 <= value <= 999_999_999:
+                return MemberLimit("limited", value)
+            profile = info.context
+            if value == -1 and isinstance(profile, ReadProfile) and profile.legacy_unlimited:
+                return MemberLimit("unlimited")
         return MemberLimit("unknown")
 
     @field_validator("total_used", mode="before")

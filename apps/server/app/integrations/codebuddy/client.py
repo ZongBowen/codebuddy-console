@@ -10,7 +10,7 @@ import httpx
 from pydantic import BaseModel, SecretStr
 
 from .members import PAGE_SIZE, MemberPage
-from .usage import CycleData, QueryPage, TimeWindow
+from .usage import CycleData, QueryPage, ReadProfile, TimeWindow
 
 type ReadPath = Literal[
     "members", "usage/quota-cycle", "usage/members/query", "usage/members/limit-query"
@@ -51,12 +51,20 @@ def _retry_delay(value: str | None) -> float | None:
 class CodeBuddyClient:
     """由调用方配置服务基址并管理 AsyncClient 的生命周期。"""
 
-    def __init__(self, http: httpx.AsyncClient, enterprise_id: str, token: SecretStr) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        enterprise_id: str,
+        token: SecretStr,
+        *,
+        profile: ReadProfile | None = None,
+    ) -> None:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", enterprise_id):
             raise ValueError("企业标识无效")
         if http.base_url.scheme != "https" or not token.get_secret_value().strip():
             raise ValueError("需要 HTTPS 服务基址和企业凭据")
         self.enterprise_id = enterprise_id
+        self.profile = profile or ReadProfile()
         self._http = http
         self._token = token
 
@@ -89,8 +97,10 @@ class CodeBuddyClient:
         if not isinstance(body, dict):
             body = {}
         request_id = body.get("requestId")
-        if not isinstance(request_id, str) or not re.fullmatch(
-            r"[\w.-]{1,128}", request_id, re.ASCII
+        if (
+            not isinstance(request_id, str)
+            or not re.fullmatch(r"[\w.-]{1,128}", request_id, re.ASCII)
+            or request_id in (self.enterprise_id, self._token.get_secret_value())
         ):
             request_id = None
 
@@ -108,7 +118,7 @@ class CodeBuddyClient:
             raise CodeBuddyError("上游业务码异常", request_id)
 
         try:
-            return model.model_validate(body.get("data")), request_id
+            return model.model_validate(body.get("data"), context=self.profile), request_id
         except ValueError:
             raise CodeBuddyError(f"{path} 响应字段无效", request_id) from None
 
@@ -167,5 +177,7 @@ class CodeBuddyClient:
         }
         if window is None:
             return await self._read("usage/members/limit-query", QueryPage, payload=payload)
-        payload.update(window.parameters(end_inclusive=end_inclusive))
+        payload.update(
+            window.parameters(end_inclusive=end_inclusive, zone=self.profile.daily_zone or UTC)
+        )
         return await self._read("usage/members/query", QueryPage, payload=payload)

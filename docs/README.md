@@ -15,7 +15,7 @@ source_of_truth: "req-original.md"
 - [首版范围与 M0–M3 交付计划](product/scope.md)列出 R1–R6、后续版本及待确认事项。
 - 首次开发从 [M0 规格](../specs/m0/spec.md)了解通过条件，按[技术设计](../specs/m0/design.md)和[任务清单](../specs/m0/tasks.md)实施。使用 Codex 时遵循[仓库开发指引](../AGENTS.md)。
 - [开发指南](architecture/development.md#依赖管理)记录工具链和 TypeScript 兼容方案，[部署说明](operations/deployment.md)记录 Linux、systemd 与 uv 的职责。
-- [C1–C5 企业联调记录](contracts/codebuddy-integration.md#企业联调记录)均待联调，涵盖成员、时间、用量、限额读取和写入。
+- [C1–C4 只读联调](contracts/codebuddy-integration.md#e1-只读联调)已记录 E1 的实测差异和缺口。C4 写后复验与 C5 写入待 M3。
 - [A01–A20 验收清单](quality/acceptance.md)均待验证。确认已发布行为时同时查阅[版本记录](product/scope.md#版本记录)。
 
 ## 按任务查找

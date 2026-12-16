@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -22,6 +22,8 @@ source_of_truth: "../architecture/system-overview.md"
 | 数据目录 | `CODEBUDDY_DATA_DIR` 必填，指向版本目录外的本地持久化绝对路径。目录锁和 `console.sqlite3` 使用解析符号链接和 `..` 后的同一实际目录。首次升级可创建目录 | 迁移进程和服务进程使用同一环境变量 |
 | 备份位置 | 备份另存，凭据独立管理 | 运维配置，路径依环境指定 |
 | 数据保留期限 | 由企业确认后配置 | [保留期限](../data/retention.md#保留期限) |
+
+[M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
 
 ## 运行参数
 

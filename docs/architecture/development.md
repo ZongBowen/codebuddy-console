@@ -2,7 +2,7 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-15"
+last_reviewed: "2026-12-16"
 source_of_truth: "system-overview.md"
 ---
 
@@ -132,6 +132,35 @@ pnpm --dir apps/web test:e2e
 本地调试可按 [M0-01](#m0-01-本地启动) 在构建完成后启动后端，打开日志中的实际监听地址。应用创建时检测 `apps/web/dist/index.html` 和 `assets/`，两者齐全时提供首页和静态资源。没有构建产物时仍可启动后端并访问 `GET /api/v1/health`。开发时如需热更新，将后端端口改为 8000，在另一个终端运行 `pnpm --dir apps/web dev`，由 Vite 代理 `/api`。
 
 运行 `bash scripts/check.sh` 可从锁文件开始复现[全部本地检查](../../scripts/check.sh)。脚本检查文档、契约、后端静态规则与编译，使用临时目录检查迁移、模型一致性和 pytest，再执行前端各项检查。当前缺少上个发布版，不能据此判断跨版本接口兼容性和发布库升级结果。
+
+### M0-05 企业只读联调
+
+从仓库根目录执行。先运行[模拟联调测试](../../apps/server/tests/test_check_codebuddy.py)。测试只使用临时配置、虚构成员和 HTTPX 模拟上游。常规启动及 `bash scripts/check.sh` 不执行真实联调。
+
+```bash
+uv run --directory apps/server --locked pytest -q tests/test_check_codebuddy.py
+```
+
+仅在已获授权的目标环境运行[部署端命令](../../apps/server/scripts/check_codebuddy.py)。示例使用[受控文件](../operations/configuration.md#部署输入)和本次 [E1 配置](../contracts/codebuddy-integration.md#e1-只读联调)。`--env-file` 相对 `apps/server` 解析，也可传绝对路径。凭据不要放入命令行。
+
+```bash
+uv run --directory apps/server --locked python -m scripts.check_codebuddy --env-file ../../.env --profile e1-20261215
+```
+
+2026-12-15 联调时，WSL 连接超时后曾在同机 Windows 的隔离环境中额外安装 `tzdata` 完成复验。现在锁定的运行依赖已包含该包。在 Windows 上从 `apps/server` 使用 `uv.exe run --isolated --locked --no-dev python -m scripts.check_codebuddy --help` 检查启动。在获授权的 E1 环境复验时，将 `--help` 替换为 `--env-file ../../.env --profile e1-20261215`。
+
+Linux 上从仓库根目录执行以下命令可模拟没有系统时区数据的环境。这些检查不读取真实企业配置。
+
+```bash
+PYTHONTZPATH="" uv run --directory apps/server --isolated --locked --no-dev python -m scripts.check_codebuddy --help
+PYTHONTZPATH="" uv run --directory apps/server --locked pytest -q tests/test_check_codebuddy.py
+```
+
+企业联调命令从首页读取两遍全量目录，核对当前周期、未来终点截断、相邻两日与合并窗口、两种限额读取及一个虚构 UUID。混入虚构 UUID 后，在册成员的用量应与同一历史窗口相等，两条路径的限额都应与本轮已知限额一致。只在内存中比较，不连接控制台数据库。
+
+两轮目录一致后，按页序输出通过格式校验且未命中成员名单的请求 ID。目录尚未核实、请求号缺失或被过滤时显示 `—`。非零退出时核对配置、首个失败页或差异人数。零退出只表明本轮样本通过，须另记缺失场景、版本和实际证据。
+
+复现 M0-03 的两种假设可选 `utc-inclusive` 或 `utc-exclusive`，均使用 UTC 且不兼容旧版 `-1`。更换企业或版本时重新核对 C1–C4。运行前确认授权范围包含全量目录和在册成员的用量、限额读取。
 
 ### 后端检查与构建
 

@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal, localcontext
 from itertools import batched
 from typing import Literal
@@ -108,9 +108,14 @@ class UsageReader:
     ) -> None:
         if batch_size < 1 or not 1 <= page_size <= 500:
             raise ValueError("无效的批量或分页大小")
+        if client.profile.daily_zone is not None and not end_inclusive:
+            raise ValueError("按自然日汇总的接口须发送包含末秒的终点")
         self._client = client
         self._clock = clock
-        self._batch_size = batch_size
+        # 部分企业先按页截取输入 UUID，再统计本页有效数，无法按 totalCount 取回余项。
+        self._batch_size = (
+            min(batch_size, page_size) if client.profile.batch_per_page else batch_size
+        )
         self._page_size = page_size
         self._end_inclusive = end_inclusive
 
@@ -126,6 +131,12 @@ class UsageReader:
         # 翻页、退避和跨批等待都不能移动查询截点。
         cutoff = self._clock().replace(microsecond=0)
         actual = TimeWindow(window.start, min(window.end_exclusive, cutoff))
+        zone = self._client.profile.daily_zone
+        if zone is not None:
+            starts_day = actual.start.astimezone(zone).time() == time.min
+            ends_day = actual.end_exclusive.astimezone(zone).time() == time.min
+            if not starts_day or (not ends_day and actual.end_exclusive != cutoff):
+                raise ValueError("上游仅支持整日或从零点累计到当前，无法查询历史日内区间")
         return UsageResult(actual, await self._read(user_ids, actual))
 
     async def limits(self, user_ids: Iterable[UUID]) -> MemberReport:

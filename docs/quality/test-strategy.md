@@ -2,7 +2,7 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-15"
+last_reviewed: "2026-12-16"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -16,6 +16,8 @@ source_of_truth: "../product/scope.md"
 - 集成测试使用临时文件 SQLite 和多连接，验证唯一约束、写锁、进程重启、迁移与恢复。模拟上游返回截断分页、超时、延迟可见和业务错误。
 - 通过 Playwright 在当前稳定版 Chrome 上验证两种管理角色的激活、登录、人工重置、用量查询、调处和调额权限。接口层独立验证未授权访问、各项能力与对象范围。
 - 持续集成检查文档链接、后端测试、构建、OpenAPI 兼容性、前端生成类型和从已发布版本升级。自动化测试使用模拟上游，企业联调结果单独记录。
+
+[M0-05 模拟联调](../../apps/server/tests/test_check_codebuddy.py)重放企业观察到的整日计量、页内计数、旧版不限量和虚构 UUID 占位行。检查配置解析失败时的零请求、混合批次读数变化、请求号回显成员 UUID 及缺少系统时区数据时的启动。真实联调仅从[部署端](../architecture/development.md#m0-05-企业只读联调)显式执行，证据按 [C1–C4](../contracts/codebuddy-integration.md#企业联调记录)记录。
 
 ## 权限回归
 

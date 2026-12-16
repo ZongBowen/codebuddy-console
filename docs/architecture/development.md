@@ -8,7 +8,7 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)。[M1-01 初始化与开通](#m1-01-初始化与开通)的验证命令仅适用于本地原型。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)和 [M1-01 初始化与开通](#m1-01-初始化与开通)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-迁移后，M0 的 `alembic current --check-heads` 显示 `0002 (head)`，M1-01 本地原型显示 `0003 (head)`。旧库需升级到对应版本。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前 `alembic current --check-heads` 应显示 `0004 (head)`。从 M0 或 M1-01 原型升级前先备份，核对[迁移与回退限制](../data/schema.md#m1-01-账户表)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-数据库检查通过后，日志会显示对应的迁移版本，例如 M0 的 `database=ok migration=0002`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0004`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -164,14 +164,15 @@ PYTHONTZPATH="" uv run --directory apps/server --locked pytest -q tests/test_che
 
 ### M1-01 初始化与开通
 
-以下命令用于复核[原方案的本地验证记录](../quality/acceptance.md#m1-01-原方案本地验证记录)。仅在包含 M1-01 原型的 `apps/server` 下完成 `uv sync --locked` 后执行，无需企业配置。
+在 `apps/server` 完成 `uv sync --locked` 后执行。以下命令只查看帮助并使用临时 SQLite 库、虚构成员和模拟上游，覆盖 [ADR-0004](decisions/ADR-0004-local-login-email.md) 的账户和目录边界，无需企业配置。
 
 ```bash
 uv run --locked python -m scripts.bootstrap_admin --help
 uv run --locked pytest -q tests/test_accounts.py tests/test_account_migration.py
+uv run --locked pytest -q tests/test_directory.py tests/test_directory_migration.py tests/test_check_codebuddy.py
 ```
 
-部署命令 `scripts/bootstrap_admin.py` 会读取上游目录并写入本地数据库，实际使用见[首次部署](../operations/deployment.md#首次部署)。按[修订后的 M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通)，账户服务 `app/accounts/service.py` 的 `bootstrap` 与 `open_account` 均须显式接收登录邮箱，后者检查 P4。原型及其测试仍需按新规则调整。登录与会话接入前，不开放账户 HTTP 路由。
+[部署命令](../../apps/server/scripts/bootstrap_admin.py)在终端隐藏输入成员 UUID 和登录邮箱，再完整同步并创建待激活账户。实际使用见[首次部署](../operations/deployment.md#首次部署)。[账户服务](../../apps/server/app/accounts/service.py)的 `bootstrap` 与 `open_account` 都要求显式传入 `email`，后者复核 P4。测试用夹具模拟已激活的操作者。登录与会话接入前，不开放账户 HTTP 路由。
 
 ### 后端检查与构建
 

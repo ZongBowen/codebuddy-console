@@ -33,7 +33,6 @@ class DirectorySyncRun(Base):
 class SourceFields:
     user_id: Mapped[str]
     user_name: Mapped[str]
-    email: Mapped[str | None]
     joined_at: Mapped[str | None]
     enabled: Mapped[bool] = mapped_column(Boolean(create_constraint=True))
 

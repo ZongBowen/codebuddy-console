@@ -30,7 +30,7 @@ def test_interrupted_upgrade_rolls_back_and_retries(data_dir: Path, interrupt_at
         assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [("0001",)]
         tables = db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         assert tables == [("alembic_version",)]
-    command.upgrade(config, "0002")
+    command.upgrade(config, "head")
     command.check(config)
 
 

@@ -16,11 +16,11 @@ PAGE_SIZE = 200
 
 
 class MemberData(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel)
+    # ADR-0004 仅接收身份和资格字段，上游扩展（含 email）不参与校验。
+    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
 
     user_id: UUID
     user_name: str
-    email: str | None = None
     joined_at: AwareDatetime | None = None
     enabled: StrictBool
 

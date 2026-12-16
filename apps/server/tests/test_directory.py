@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import Engine, inspect, select
+from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,7 +33,6 @@ def roster(count: int) -> list[Row]:
         {
             "userId": str(UUID(int=i)),
             "userName": "同名成员",
-            "email": f"member{i}@example.invalid" if i > 2 else "",
             "joinedAt": "2026-10-01T08:00:00+08:00",
             "enabled": i != 2,
         }
@@ -250,8 +249,6 @@ async def test_sync_during_cancellation_starts_a_fresh_run(
 async def test_publish_once_and_repeat(setup: SyncSetup, count: int) -> None:
     engine, service, upstream = setup
     rows = roster(count)
-    del rows[0]["email"]
-    rows[-1]["email"] = None
     upstream.add_scan(rows)
     first, concurrent = await asyncio.gather(service.sync(), service.sync())
     assert first == concurrent
@@ -267,7 +264,6 @@ async def test_publish_once_and_repeat(setup: SyncSetup, count: int) -> None:
         assert all(m.present and m.version == 1 for m in members.values())
         assert members[str(UUID(int=1))].joined_at == "2026-10-01T00:00:00.000000+00:00"
         assert members[str(UUID(int=2))].enabled is False
-        assert sum(m.email is None for m in members.values()) == 3
 
     upstream.now += timedelta(minutes=5)
     upstream.add_scan(rows[::-1])
@@ -280,7 +276,8 @@ async def test_publish_once_and_repeat(setup: SyncSetup, count: int) -> None:
     ]
     assert upstream.pages == [1, 2, 1, 2]
     assert upstream.visible[-2:] == [(count, stamp, 0), (count, stamp, 200)]
-    assert not inspect(engine).has_table("accounts")
+    with engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT count(*) FROM accounts").scalar_one() == 0
 
 
 @pytest.mark.parametrize("count", [0, 200, 401])

@@ -8,7 +8,7 @@ source_of_truth: "domain-model.md"
 
 # 数据库表与持久化约束
 
-[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)在本地原型中由 `0003` 建立，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -44,16 +44,16 @@ source_of_truth: "domain-model.md"
 
 ## M1-01 账户表
 
-以下为 [R1 变更](../product/scope.md#范围和需求)后的目标结构。本地原型中的账户模型 `apps/server/app/accounts/models.py` 和迁移 `0003_管理账户与邮箱记录.py` 仍采用原方案，实施进度见 [M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通)。
+[账户模型](../../apps/server/app/accounts/models.py)按 [ADR-0004](../architecture/decisions/ADR-0004-local-login-email.md) 仅保存本地绑定。[迁移 0004](../../apps/server/migrations/versions/0004_本地登录邮箱.py) 接续[原型迁移 0003](../../apps/server/migrations/versions/0003_管理账户与邮箱记录.py)。
 
 | 表 | 字段和约束 | 写入与恢复 |
 | --- | --- | --- |
 | `accounts` | 同企业外键关联成员，企业内 `member_id` 和 `normalized_email` 分别唯一。保留手工录入的 `login_email` 和规范化值。角色限 `super_admin` 和 `admin` | 开通时状态为 `pending_activation`，密码哈希为空，`session_version` 为 1。`active` 要求已有密码哈希，`disabled` 保留绑定和邮箱占用 |
 | `account_email_events` | 按账户、事件 ID 查本地邮箱历史。保留登录邮箱、规范化值、操作类型、操作者、同企业目录轮次和 UTC 时间 | 部署初始化记为 `bootstrap`，超管开通记为 `opened` 并关联同企业操作者。换绑时另记事件。事件与对应账户变更同事务提交，目录发布不写邮箱事件 |
 
-后续通过 Alembic 迁移移除 `members` 和 `directory_sync_items` 的 `email` 列，保留已有迁移历史。目标模型去掉 `email_source`、`directory_email` 和 `email_review_required`，停止产生 `source_changed` 事件。升级须保留成员 ID、账户绑定、登录邮箱及已有操作历史，不能用目录字段回填账户或自动开通。
+`0004` 使用 SQLite 的 `DROP COLUMN`（3.35 及以上）移除 `members` 和 `directory_sync_items` 的 `email`。在外键检查开启的事务内重建账户和事件表，去掉 `email_source`、`directory_email` 和 `email_review_required`。保留原成员 ID、账户绑定、登录邮箱、规范化值与所有历史事件，包括旧的 `source_changed`。升级不自动开通或回填邮箱，目录发布不再写入邮箱事件。
 
-只在临时库演练降级。`0003` 降回 `0002` 会删除账户和邮箱记录。按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录，原型的升级与恢复测试位于 `apps/server/tests/test_account_migration.py`。
+只在临时库演练降级。`0004` 降回 `0003` 时保留账户和事件，来源按 `manual` 兼容旧结构，复核标记为假，目录邮箱为空。已移除的字段值只能从升级前备份还原。`0003` 降回 `0002` 会删除账户和邮箱记录。按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录，见[升级与恢复测试](../../apps/server/tests/test_account_migration.py)。
 
 ## 字段与默认值
 

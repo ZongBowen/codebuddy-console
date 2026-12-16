@@ -12,14 +12,12 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
-from dotenv.parser import parse_stream
-from pydantic import SecretStr
 
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
 from app.integrations.codebuddy.usage import ReadProfile, TimeWindow
 from app.usage.reader import MemberReport, UsageReader
+from scripts.enterprise import enterprise_client
 
-BASE_URL = "https://api.copilot.tencent.com/api/v1"
 DAY = timedelta(days=1)
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 PROFILES = {
@@ -30,18 +28,6 @@ PROFILES = {
         True,
     ),
 }
-
-
-def read_config(path: Path) -> dict[str, str | None]:
-    # dotenv_values 会跳过语法错误，可能留下原企业的有效配置。
-    values: dict[str, str | None] = {}
-    with path.open(encoding="utf-8") as stream:
-        for binding in parse_stream(stream):
-            if binding.error:
-                raise ValueError("配置文件语法错误")
-            if binding.key is not None:
-                values[binding.key] = binding.value
-    return values
 
 
 class CheckOutput:
@@ -79,7 +65,7 @@ async def directory(
     ids: set[UUID] = set()
     refs: list[str | None] = []
     names: Counter[str] = Counter()
-    no_email = disabled = missing_joined = 0
+    disabled = missing_joined = 0
     total = None
     number = 1
     while True:
@@ -96,14 +82,13 @@ async def directory(
             output.excluded.add(row.user_id)
             if row.user_name:
                 names[row.user_name] += 1
-            no_email += not row.email
             disabled += not row.enabled
             missing_joined += row.joined_at is None
         if len(ids) == total:
             break
         number += 1
     duplicates = sum(n > 1 for n in names.values())
-    print(f"C1 同名组={duplicates} 无邮箱={no_email} 禁用={disabled} 无加入时间={missing_joined}")
+    print(f"C1 同名组={duplicates} 禁用={disabled} 无加入时间={missing_joined}")
     return ids, refs
 
 
@@ -224,19 +209,10 @@ async def run(
 ) -> int:
     output = CheckOutput()
     try:
-        values = read_config(config)
-        if (values.get("baseUrl") or "").rstrip("/") != BASE_URL or profile not in PROFILES:
+        if profile not in PROFILES:
             raise ValueError
         rules, inclusive = PROFILES[profile]
-        async with httpx.AsyncClient(
-            base_url=BASE_URL, trust_env=False, timeout=15, transport=transport
-        ) as http:
-            client = CodeBuddyClient(
-                http,
-                values.get("enterpriseId") or "",
-                SecretStr(values.get("apiKey") or ""),
-                profile=rules,
-            )
+        async with enterprise_client(config, transport=transport, profile=rules) as client:
             print(f"读取配置={profile}")
             ok = await check(client, output, end_inclusive=inclusive, clock=clock)
     except CodeBuddyError as error:

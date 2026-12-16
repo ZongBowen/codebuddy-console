@@ -1,5 +1,6 @@
 from alembic import context
 
+from app.accounts import models as account_models  # noqa: F401 注册账户表
 from app.core.config import load_settings
 from app.core.database import Base, open_database
 from app.directory import models as directory_models  # noqa: F401 注册目录表

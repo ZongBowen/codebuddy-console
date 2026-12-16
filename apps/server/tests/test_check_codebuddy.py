@@ -15,7 +15,8 @@ from pydantic import SecretStr
 from app.integrations.codebuddy.client import CodeBuddyClient
 from app.integrations.codebuddy.usage import TimeWindow
 from app.usage.reader import UsageReader
-from scripts.check_codebuddy import BASE_URL, PROFILES, run
+from scripts.check_codebuddy import PROFILES, run
+from scripts.enterprise import BASE_URL
 
 pytestmark = pytest.mark.anyio
 NOW = datetime(2026, 12, 15, 2, 30, tzinfo=UTC)
@@ -58,12 +59,18 @@ class Enterprise:
             ids = IDS[:200] if page == 1 else IDS[200:]
             if self.case == "换人" and len(self.calls) == 4:
                 ids = [str(uuid4())]
+            items: list[dict[str, object]] = [
+                {"userId": uid, "userName": "虚构同名", "enabled": True} for uid in ids
+            ]
             data = {
                 "pageNum": page,
                 "pageSize": 200,
                 "totalCount": len(IDS),
-                "items": [{"userId": uid, "userName": "虚构同名", "enabled": True} for uid in ids],
+                "items": items,
             }
+            if self.case == "忽略邮箱":
+                for item in items:
+                    item["email"] = "ignored@example.com" if page == 1 else {"unexpected": True}
         elif path == "usage/quota-cycle":
             data = {
                 "cycleMode": "default",
@@ -127,6 +134,7 @@ class Enterprise:
     "case",
     [
         "正常",
+        "忽略邮箱",
         "空周期",
         "换人",
         "认证失败",
@@ -152,6 +160,7 @@ async def test_deployment_check(
         config, profile="e1-20261215", transport=httpx.MockTransport(upstream), clock=lambda: NOW
     )
     out, err = capsys.readouterr()
+    assert "邮箱" not in out + err and "ignored@example.com" not in out + err
     assert all(
         text not in out + err for text in (upstream.token, "demo", "虚构同名", "虚构操作人", *IDS)
     )
@@ -171,7 +180,7 @@ async def test_deployment_check(
         assert upstream.windows[0][1] == "2026-12-15T10:29:59+08:00"
         if case == "初读重试":
             assert "从首页重读" in out and upstream.calls.count("members") == 6
-        elif case == "正常":
+        elif case in {"正常", "忽略邮箱"}:
             assert upstream.windows[1:4] == [
                 ("2026-12-11T00:00:00+08:00", "2026-12-11T23:59:59+08:00"),
                 ("2026-12-12T00:00:00+08:00", "2026-12-12T23:59:59+08:00"),

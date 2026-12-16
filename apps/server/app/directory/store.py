@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app.accounts.models import Account
 from app.directory.models import DirectorySyncItem, DirectorySyncRun, Member
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.members import MemberPage
@@ -71,7 +72,6 @@ def stage(session: Session, run_id: int, page: MemberPage, request_id: str | Non
             page_num=page.page_num,
             user_id=str(item.user_id),
             user_name=item.user_name,
-            email=item.email or None,
             joined_at=_utc(item.joined_at) if item.joined_at else None,
             enabled=item.enabled,
         )
@@ -114,6 +114,23 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
         run.page_num = 0
         return False
 
+    # 只有完整发布才能撤权。兼顾旧库中上轮已失去资格、这次重新出现的账户。
+    revoked = [
+        member.id
+        for uid, member in members.items()
+        if not member.present or not member.enabled or uid not in items or not items[uid].enabled
+    ]
+    if revoked:
+        session.execute(
+            update(Account)
+            .where(
+                Account.enterprise_id == run.enterprise_id,
+                Account.member_id.in_(revoked),
+                Account.status != "disabled",
+            )
+            .values(status="disabled", session_version=Account.session_version + 1)
+        )
+
     for member in missing:
         member.present = False
         member.version += 1
@@ -123,7 +140,6 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
             member = Member(enterprise_id=run.enterprise_id, user_id=uid, version=1)
             session.add(member)
         member.user_name = item.user_name
-        member.email = item.email
         member.joined_at = item.joined_at
         member.enabled = item.enabled
         member.present = True

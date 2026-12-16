@@ -2,7 +2,7 @@
 title: 部署与发布
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-15"
+last_reviewed: "2026-12-16"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -23,10 +23,16 @@ source_of_truth: "../architecture/system-overview.md"
 
 ## 首次部署
 
+**实施状态。** [M1-01 登录邮箱调整](../../specs/m1/tasks.md#登录邮箱改为本地指定)尚未实现。当前命令仅接收 UUID，在 E1 无法初始化。下列首位超管开通步骤适用于改造后的命令。
+
 1. 核对[部署配置](configuration.md)、企业标识和持久化目录，准备版本目录、虚拟环境和 systemd 服务单元。
-2. 执行 Alembic 迁移，检查[约束和索引](../data/schema.md)。由 systemd 启动服务，检查目录锁和执行器心跳。
-3. 在部署端执行只读连接检查，按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)完成首次全量同步和首位超管激活。
+2. 停服执行 Alembic 迁移，检查[约束和索引](../data/schema.md)。确认授权后，按下方初始化命令完成只读连接检查、全量同步和首位超管开通。
+3. 由 systemd 启动服务，检查目录锁和执行器心跳。按[人工交付](../product/workflows/accounts.md#初始化和人工交付)完成首位超管激活。交付和激活待 M1-02。
 4. 检查同源入口、登录、角色可见范围与当前周期。记录应用、迁移和接入版本。联调证据归入[C1–C5](../contracts/codebuddy-integration.md#企业联调记录)。
+
+[M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通) 使用与迁移一致的 `CODEBUDDY_DATA_DIR`。仅在已获授权的 Linux 部署端，从 `apps/server` 执行 `.venv/bin/python -m scripts.bootstrap_admin --env-file /path/to/enterprise.env`，将示例路径替换为[受控配置文件](configuration.md#部署输入)。在终端按提示输入核验过的成员 UUID 和本人确认的登录邮箱。命令只向上游读取成员，在本地写入目录和待激活账户。
+
+已有任何账户时停止初始化。全量同步失败时不使用旧目录。登录邮箱为空或格式无效时，核对本地输入后重试。开通失败后，已经完整发布的目录仍然保留。命令不签发链接，也不能恢复账户。详见[初始化和人工交付](../product/workflows/accounts.md#初始化和人工交付)。
 
 ## 发布
 

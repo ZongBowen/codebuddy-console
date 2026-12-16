@@ -162,6 +162,10 @@ PYTHONTZPATH="" uv run --directory apps/server --locked pytest -q tests/test_che
 
 复现 M0-03 的两种假设可选 `utc-inclusive` 或 `utc-exclusive`，均使用 UTC 且不兼容旧版 `-1`。更换企业或版本时重新核对 C1–C4。运行前确认授权范围包含全量目录和在册成员的用量、限额读取。
 
+### M1-01 初始化与开通
+
+按[修订后的 M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)，[部署端初始化](../operations/deployment.md#首次部署)和后续开通都应显式接收登录邮箱。账户服务的 `bootstrap` 与 `open_account` 共用校验规则，后者检查 P4。登录与会话接入前，不开放账户 HTTP 路由。
+
 ### 后端检查与构建
 
 在已完成 `uv sync --locked` 的 `apps/server` 中执行。pytest 使用独立临时库和回环地址的随机端口。

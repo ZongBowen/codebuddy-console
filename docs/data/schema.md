@@ -2,7 +2,7 @@
 title: 数据库表与持久化约束
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "domain-model.md"
 ---
 
@@ -18,8 +18,8 @@ source_of_truth: "domain-model.md"
 | --- | --- | --- |
 | `enterprise_integrations` | 企业、服务地址、凭据引用、配置版本、能力 | 每企业一条有效配置，变更后使旧预览与缓存失效 |
 | `directory_sync_runs`、`directory_sync_items` | 代次、页号、计数、暂存内容、错误 | 同次同步按 UUID 去重，完成后发布 |
-| `members` | 远端 UUID、姓名、来源邮箱、加入时间、存在及启用状态、成员版本 | 企业与 UUID 唯一，来源资料与本地归属分开更新 |
-| `accounts` | 成员、登录邮箱、规范化邮箱、来源、密码哈希、状态、角色、会话版本 | 企业内成员唯一、规范化邮箱唯一，激活前可无密码 |
+| `members` | 远端 UUID、姓名、加入时间、存在及启用状态、成员版本 | 企业与 UUID 唯一，来源资料与本地归属分开更新 |
+| `accounts` | 成员、登录邮箱、规范化邮箱、密码哈希、状态、角色、会话版本 | 企业内成员唯一、规范化邮箱唯一，激活前可无密码 |
 | `sessions`、`account_tokens` | 摘要、用途、账户、版本、到期、撤销或消费时间 | 摘要唯一，按到期时间清理，匿名会话允许空账户 |
 | `departments`、`department_assignments` | 规范名、状态、成员、可空研发处、生效区间、名称快照、操作者 | 名称企业内唯一，按成员与时间查历史，按处查当前名单 |
 | `quota_cycles` | 原始边界、规范化区间、模式、档位、配置版本和观测时刻 | 完整有效周期才进入选择器，企业和区间可查 |
@@ -38,9 +38,22 @@ source_of_truth: "domain-model.md"
 | --- | --- | --- |
 | `directory_sync_runs` | `id` 标识轮次，部分唯一索引 `uq_directory_running` 限制每企业至多一轮 `running`。初读 `scan=1`，复查为 2。`page_num` 从 0 记录最后暂存页，`total_count` 首页前可空。`request_id` 与脱敏 `error` 可空 | 仅 `published` 有 `sampled_at`。按企业、状态及 `id` 倒序取最近发布的采样时间。`failed` 不刷新目录 |
 | `directory_sync_items` | 复合外键 `(enterprise_id, run_id)` 关联轮次，按企业、轮次、`scan`、`user_id` 唯一，`page_num` 从 1 开始 | 每页单独提交。发布或失败时清理本轮暂存，重启后的下次同步先使残留轮次失效，再从首页读取 |
-| `members` | 企业与 `user_id` 唯一。`user_name`、`enabled` 必填，`email`、`joined_at` 可空。与暂存表共用来源字段。`present` 表示在册，`version` 初始为 1，资料或在册状态变化时递增 | 读取在册名单需按企业和 `present` 筛选，禁用者仍可在册。离开时保留最后的来源资料和本地 ID，重新加入时复用。发布事务同时更新成员和轮次 |
+| `members` | 企业与 `user_id` 唯一。`user_name`、`enabled` 必填，`joined_at` 可空。与暂存表共用来源字段。`present` 表示在册，`version` 初始为 1，资料或在册状态变化时递增 | 读取在册名单需按企业和 `present` 筛选，禁用者仍可在册。离开时保留最后的来源资料和本地 ID，重新加入时复用。发布事务同时更新成员和轮次 |
 
 `0002` 降级到 `0001` 会删除三张表。只在临时库演练降级。恢复时使用[配套快照](../operations/backup-restore.md#恢复步骤)，检查[目录约束](../../apps/server/tests/test_directory_migration.py)并核对最近一次发布的成员和采样时间。
+
+## M1-01 账户表
+
+以下为 [R1 变更](../product/scope.md#范围和需求)后的目标结构。实施进度见 [M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)。
+
+| 表 | 字段和约束 | 写入与恢复 |
+| --- | --- | --- |
+| `accounts` | 同企业外键关联成员，企业内 `member_id` 和 `normalized_email` 分别唯一。保留手工录入的 `login_email` 和规范化值。角色限 `super_admin` 和 `admin` | 开通时状态为 `pending_activation`，密码哈希为空，`session_version` 为 1。`active` 要求已有密码哈希，`disabled` 保留绑定和邮箱占用 |
+| `account_email_events` | 按账户、事件 ID 查本地邮箱历史。保留登录邮箱、规范化值、操作类型、操作者、同企业目录轮次和 UTC 时间 | 部署初始化记为 `bootstrap`，超管开通记为 `opened` 并关联同企业操作者。换绑时另记事件。事件与对应账户变更同事务提交，目录发布不写邮箱事件 |
+
+后续通过 Alembic 迁移移除 `members` 和 `directory_sync_items` 的 `email` 列，保留已有迁移历史。目标模型去掉 `email_source`、`directory_email` 和 `email_review_required`，停止产生 `source_changed` 事件。升级须保留成员 ID、账户绑定、登录邮箱及已有操作历史，不能用目录字段回填账户或自动开通。
+
+按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录。
 
 ## 字段与默认值
 
@@ -49,7 +62,7 @@ source_of_truth: "domain-model.md"
 | 字段或字段组 | 拟议类型与空值 | 默认值与校验 |
 | --- | --- | --- |
 | `id`、`enterprise_id`、来源 UUID | 本地 ID 用整数，来源 UUID 用文本。企业标识必填 | 业务写入提供企业标识，引用目标必须属于同一企业 |
-| 登录邮箱与来源 | 登录邮箱及规范化值必填。来源邮箱允许空 | 按[邮箱来源](../product/workflows/accounts.md#开通与邮箱)选择，缺失时不生成替代地址 |
+| 登录邮箱 | 本地账户的登录邮箱及规范化值必填 | 按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)校验，未开通成员无需邮箱 |
 | `sessions.account_id`、密码哈希 | 匿名会话的账户引用、激活前的哈希可空 | 登录与激活按[认证流程](../security/authentication.md)赋值 |
 | `department_assignments` | `member_id`、`valid_from` 非空。`department_id`、`valid_to` 可空 | 新开放区间的 `valid_to` 为 `NULL`，结束时严格晚于起点 |
 | `usage_query_items` | 消耗量为可空十进制文本，关联成员和查询非空 | 缺失时附原因，不能默认零。汇总前按数值解析 |

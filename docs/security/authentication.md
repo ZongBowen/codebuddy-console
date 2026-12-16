@@ -2,13 +2,13 @@
 title: 身份认证与会话
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "../product/workflows/accounts.md"
 ---
 
 # 身份认证与会话
 
-账户资格和登录邮箱来源见[账户与成员同步](../product/workflows/accounts.md)。本页说明认证前后的会话与链接处理。
+账户资格来自成员目录。登录、激活和重置只使用[本地账户绑定的登录邮箱](../product/workflows/accounts.md#开通与邮箱)，遵循同一规范化规则。成员同步不参与邮箱绑定。
 
 ## 激活与重置
 

@@ -2,7 +2,7 @@
 title: M1 账户和研发处技术设计
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "spec.md"
 ---
 
@@ -13,6 +13,11 @@ source_of_truth: "spec.md"
 ## 账户与会话
 
 M1-01 依照[开通与邮箱](../../docs/product/workflows/accounts.md#开通与邮箱)将企业成员和本地账户分开保存。部署端通过完整目录初始化首位超管，之后在服务端检查 [P4](../../docs/product/roles-and-permissions.md#权限矩阵)。用数据库唯一约束处理并发开通和邮箱冲突。
+
+- 部署命令复用受控配置、目录锁和 M0-02 全量同步。交互输入已核验的目标 UUID 和登录邮箱，不回显或写入配置。使用本次发布轮次，在短写事务内复核企业仍无账户。已有待激活或停用账户也不能再初始化。
+- 后续开通从服务端身份取得账户 ID 和会话版本。检查账户、角色和成员资格，目录过期时在事务外合并同步，再在写入时复核。M1-02 接入会话前，用测试夹具模拟已激活的操作者。
+- `bootstrap` 与 `open_account` 均要求显式传入 `email`，共用[校验与规范化规则](../../docs/product/workflows/accounts.md#开通与邮箱)。只在本企业账户中查重。开通与首条邮箱记录一起提交，用事件类型区分部署初始化和超管开通。
+- [C1 适配器](../../docs/contracts/codebuddy-integration.md#c1-成员读取与本地验证)忽略上游邮箱，目录暂存和发布不依赖账户邮箱逻辑。用全员无邮箱的模拟上游覆盖两个开通入口，用额外字段验证隔离。使用临时文件库和多连接验证冲突、回滚、恢复与企业隔离。
 
 M1-02 按[身份认证](../../docs/security/authentication.md)处理一次性链接、登录和会话撤销。用模拟目录中断与完整同步分别验证 A04。覆盖改密、停用、角色变化及最后一名可用超管的保护，按[服务端授权](../../docs/security/authorization.md)验证拒绝路径。
 

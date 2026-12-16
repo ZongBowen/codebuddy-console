@@ -2,7 +2,7 @@
 title: 首版范围与交付计划
 status: proposed
 owner: 产品维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "../req-original.md"
 ---
 
@@ -14,12 +14,14 @@ source_of_truth: "../req-original.md"
 
 | 编号 | 需求与边界 | 首版结果 | 验收编号 |
 | --- | --- | --- | --- |
-| R1 | 本地账户来自企业成员，邮箱来自 API 或超级管理员 | [成员同步、开通、激活、邮箱密码登录、停用、重置](workflows/accounts.md) | [A01–A04](../quality/acceptance.md#r1) |
+| R1 | 账户绑定企业成员，登录邮箱在本地手工指定。首位超管在首次部署时录入，后续由超管设置 | [成员同步、开通、激活、邮箱密码登录、停用、重置](workflows/accounts.md) | [A01–A04](../quality/acceptance.md#r1) |
 | R2 | 创建研发处并维护人员，同一时刻至多归属一处 | [分配、调处、归档、历史归属和并发冲突提示](workflows/departments.md) | [A05–A06](../quality/acceptance.md#r2) |
 | R3 | 按 API 周期或自定义起止时间查询成员用量 | [当前周期、已记录周期、按成员和研发处筛选、数据完整性](workflows/usage.md) | [A07–A10](../quality/acceptance.md#r3) |
 | R4 | 只有超级管理员可调整成员限额 | [单人或批量预览、确认、逐人回查、审计与异常处理](workflows/quota-adjustment.md) | [A11–A15](../quality/acceptance.md#r4) |
 | R5 | 提供数据看板 | [企业概览、研发处比较、排行、成员下钻及对账](workflows/usage.md) | [A16–A17](../quality/acceptance.md#r5) |
 | R6 | 支持持续改进和更新 | [接口与数据库演进、自动化检查、备份和恢复演练](../architecture/development.md) | [A18–A20](../quality/acceptance.md#r6) |
+
+**R1 变更记录（2026-12-16）。** [E1 两轮全量联调](../contracts/codebuddy-integration.md#e1-只读联调)均未返回邮箱。首版只采用[原始需求](../req-original.md)中的人工设置方式，取消从成员接口取邮箱的路径。首次初始化的权限边界见[初始化和人工交付](workflows/accounts.md#初始化和人工交付)。
 
 ### 首版假设
 
@@ -57,7 +59,7 @@ M3 完成后覆盖 R1–R6。历史日趋势上线前再测量成员数、回补
 
 | 事项 | 影响 | 责任角色与时点 |
 | --- | --- | --- |
-| [首位超管与人工交付](workflows/accounts.md#初始化和人工交付) | 确定缺少可用登录邮箱时的处理、内部交付渠道及唯一超管忘记密码时的恢复入口 | 产品与部署维护者，M1 前 |
+| [人工交付与恢复](workflows/accounts.md#初始化和人工交付) | 确定内部交付渠道及唯一超管忘记密码或失去资格时的恢复步骤 | 产品与部署维护者，M1-02 前 |
 | [离职与重新加入](workflows/departments.md#离职与重新加入) | 在册人数、归档条件和历史归属 | 产品维护者，M1 前 |
 | [已知成员与历史覆盖](workflows/usage.md#历史覆盖与补查) | 企业合计的解释、补查窗口是否一致 | 接入与产品维护者，M0 联调，M2 前确认 |
 | [确认后排队时限](workflows/quota-adjustment.md#执行时限) | 队列积压后是否要求重新预览 | 产品与后端维护者，M3 前 |

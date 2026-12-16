@@ -2,7 +2,7 @@
 title: CodeBuddy 上游接入与联调
 status: proposed
 owner: 接入维护者
-last_reviewed: "2026-12-15"
+last_reviewed: "2026-12-16"
 source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 ---
 
@@ -14,7 +14,7 @@ source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 
 | 方法和路径 | 公开定义中的关键点 | 控制台处理 |
 | --- | --- | --- |
-| `GET /members` | 页码从 1 起，每页上限 200。邮箱可能为空 | 同步不带搜索条件，按 UUID 关联。按 `enabled` 判断启用状态 |
+| `GET /members` | 页码从 1 起，每页上限 200。公开定义列有可选邮箱 | 同步不带搜索条件，按 UUID 关联，按 `enabled` 判断启用状态。目标企业不提供邮箱，控制台忽略该字段 |
 | `GET /usage/quota-cycle` | 返回当前周期，时间字段可能为空 | 保留原字段与观测时间，空周期时关闭依赖周期的调额入口 |
 | `POST /usage/members/query` | 带时区的起止时间，返回 `totalUsed`、`cycleLimit`、无效 UUID 和分页 | 按 UUID 对账，识别无效、缺失和零用量。客户端授权状态与成员启用状态分别处理 |
 | `POST /usage/members/limit-query` | 仅查询限量，姓名可为空，可返回最近操作人与时间 | 用于预览、写前复读和写后核实。企业版本明确不支持时才切换至已验证的汇总接口 |
@@ -22,7 +22,9 @@ source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 
 ## C1 成员读取与本地验证
 
-2026-12-14 按[公开定义](https://www.codebuddy.cn/apiDocs/api.yaml)核对成员字段。目录同步通过[共用客户端](../../apps/server/app/integrations/codebuddy/client.py)只发送 `GET /members?pageNum=1&pageSize=200` 并逐页递增。校验 HTTP 200、整数业务码 0、`data.pageNum`、`pageSize`、`totalCount` 和 `items`。[成员模型](../../apps/server/app/integrations/codebuddy/members.py)逐项读取 UUID `userId`、`userName` 和布尔值 `enabled`。缺少邮箱或为空时保存空值。`joinedAt` 缺失或为 `null` 时保存空值，有值时要求带时区的 RFC 3339 字符串，转为 UTC 保存。数字、纯数字字符串、无时区时间等无效字段会中止发布。
+2026-12-14 按[公开定义](https://www.codebuddy.cn/apiDocs/api.yaml)核对成员字段。目录同步通过[共用客户端](../../apps/server/app/integrations/codebuddy/client.py)只发送 `GET /members?pageNum=1&pageSize=200` 并逐页递增。校验 HTTP 200、整数业务码 0、`data.pageNum`、`pageSize`、`totalCount` 和 `items`。[成员模型](../../apps/server/app/integrations/codebuddy/members.py)逐项读取 UUID `userId`、`userName` 和布尔值 `enabled`。`joinedAt` 缺失或为 `null` 时保存空值，有值时要求带时区的 RFC 3339 字符串，转为 UTC 保存。数字、纯数字字符串、无时区时间等无效字段会中止发布。
+
+**2026-12-16 适配约定。** 目标企业的 `GET /members` 不提供邮箱，见 [E1 实测](#e1-只读联调)。控制台将 `email` 视作无关扩展字段，即使出现也不解析、不校验、不落库。同步和开通均无需探测邮箱能力或配置开关。登录邮箱按[本地账户规则](../product/workflows/accounts.md#开通与邮箱)维护，代码调整见 [M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)。
 
 M0-02 的初读遇到超时、429 或 5xx 时，丢弃本轮并从首页最多重试一次。超时或缺少 `Retry-After` 时默认等待 1 秒。收到该响应头时按提示等待，值为空、无法解析或超过本地 30 秒预算时直接结束。本轮已进入复查时，任何失败均暂缓发布。只记录错误分类和格式有效的 `requestId`。
 
@@ -63,7 +65,7 @@ C2–C4 的单次读取遇到超时、429 或 5xx 最多重试一次，沿用 C1
 
 | 编号 | 核实方法 | 记录结果 | 阶段 | 状态 |
 | --- | --- | --- | --- | --- |
-| C1 成员 | 多页、同名、缺邮箱、禁用、离开企业各取样本。用模拟服务补测跨页换人但总数不变 | 企业版本、身份字段、计数、分页与[全量比对](../product/workflows/accounts.md#企业成员目录)结果 | M0 | [E1 分页已验证，人员变动待联调](#e1-只读联调) |
+| C1 成员 | 核对全员无邮箱的多页目录、同名、禁用和离开企业样本。用模拟服务补测跨页换人但总数不变 | 企业版本、身份字段、计数、分页与[全量比对](../product/workflows/accounts.md#企业成员目录)结果 | M0 | [E1 分页已验证，人员变动待联调](#e1-只读联调) |
 | C2 时间 | 用边界事件比较相邻窗口之和与合并查询，覆盖周期末秒和未来终点 | 时区、时间精度、终点规则、实际累计截点、空周期响应 | M0 | [E1 整日已验证，秒级待联调](#e1-只读联调) |
 | C3 用量 | 查询历史、无用量、无效 UUID、离职成员与跨页集合 | 覆盖起点、无效与缺失的区别、读批量和分页行为 | M0 | [E1 已知成员已验证，历史起点待联调](#e1-只读联调) |
 | C4 限额 | 比较两种读接口，检查不限量、操作人和空字段 | 支持的读取路径、空值含义、回查所需等待时间 | M0 只读、M3 复验 | [E1 只读已验证，M3 复验](#e1-只读联调) |
@@ -89,7 +91,7 @@ WSL 中 DNS、TLS 证书校验和首轮读取成功，后续多次连接超时�
 
 | 编号与请求样本 | 预期与实收 | 适配与未验证项 |
 | --- | --- | --- |
-| C1 `GET /members?pageNum=1&pageSize=200`，再取第 2 页，从首页独立复读 | 两轮均为 200 + 91，`totalCount=291`，唯一 UUID 集合一致。均有 `userName`、布尔 `enabled` 和有效 `joinedAt`。291 人均未返回邮箱字段 | 缺邮箱按空值处理。无同名、禁用或离开样本，真实跨页换人及复查效果待联调。M1 须先解决[首位超管邮箱](../product/workflows/accounts.md#初始化和人工交付) |
+| C1 `GET /members?pageNum=1&pageSize=200`，再取第 2 页，从首页独立复读 | 两轮均为 200 + 91，`totalCount=291`，唯一 UUID 集合一致。均有 `userName`、布尔 `enabled` 和有效 `joinedAt`。291 人均未返回邮箱字段 | 当时按空值处理，后续采用 [C1 适配约定](#c1-成员读取与本地验证)。无同名、禁用或离开样本，真实跨页换人及复查效果待联调 |
 | C2 `GET /usage/quota-cycle`，随后查询当前段和已结束整日 | `cycleMode=default`。北京时间 2026-12-12 00:00:00 至 2027-01-11 23:59:59，下期 2027-01-12 00:00:00。末秒相邻。未来终点由本地截到 2026-12-15 22:46:40，发送上一秒 | 周期边界精确到秒，汇总按报文日期处理，见下表。实际数据刷新截点、末秒事件、空周期和自然月样本待联调 |
 | C3 `POST /usage/members/query`，291 个在册 UUID，`pageSize=500` | 当前段返回 291 个有效数值，46 个明确为零。另传 1 个在册和 1 个随机虚构 UUID，`totalCount=1`，仅虚构项进入 `invalidUserIds`，无缺失 | 未返回者不补零。分两批 200 + 91 查询 2026-11-15、2026-09-16 两个北京时间整日，均返回 291 人且存在正用量。只证明这两个样本可查。最早可查日、历史全员覆盖和离职成员仍待联调 |
 | C4 `POST /usage/members/limit-query`，与 C3 按 UUID 核对 | 291 人中 289 个有限，另 2 个在两路均为整数 `cycleLimit=-1` 且显示“不限量”。默认规则下这 2 个为未知，E1 适配后两路一致 291/291。限额查询姓名均为空，操作人及操作时间各 290 个非空 | 仅该配置兼容整数 `-1`，缺字段仍未知。虚构 UUID 也返回有限限额行，不能据此判定在册。显式 `null` 待联调。写后等待时间和恢复只在 M3 验证 |

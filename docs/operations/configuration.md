@@ -25,7 +25,7 @@ source_of_truth: "../architecture/system-overview.md"
 
 [M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
 
-[M1-01 初始化命令](deployment.md#首次部署)复用企业联调的受控配置。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[新设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
+[M1-01 初始化命令](deployment.md#首次部署)复用企业联调的配置读取逻辑（本地原型中位于 `apps/server/scripts/enterprise.py`）。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[新设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
 
 ## 运行参数
 

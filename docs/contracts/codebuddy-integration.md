@@ -24,7 +24,7 @@ source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 
 2026-12-14 按[公开定义](https://www.codebuddy.cn/apiDocs/api.yaml)核对成员字段。目录同步通过[共用客户端](../../apps/server/app/integrations/codebuddy/client.py)只发送 `GET /members?pageNum=1&pageSize=200` 并逐页递增。校验 HTTP 200、整数业务码 0、`data.pageNum`、`pageSize`、`totalCount` 和 `items`。[成员模型](../../apps/server/app/integrations/codebuddy/members.py)逐项读取 UUID `userId`、`userName` 和布尔值 `enabled`。`joinedAt` 缺失或为 `null` 时保存空值，有值时要求带时区的 RFC 3339 字符串，转为 UTC 保存。数字、纯数字字符串、无时区时间等无效字段会中止发布。
 
-**2026-12-16 适配约定。** 目标企业的 `GET /members` 不提供邮箱，见 [E1 实测](#e1-只读联调)。控制台将 `email` 视作无关扩展字段，即使出现也不解析、不校验、不落库。同步和开通均无需探测邮箱能力或配置开关。登录邮箱按[本地账户规则](../product/workflows/accounts.md#开通与邮箱)维护，代码调整见 [M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)。
+**2026-12-16 适配约定。** 目标企业的 `GET /members` 不提供邮箱，见 [E1 实测](#e1-只读联调)。控制台将 `email` 视作无关扩展字段，即使出现也不解析、不校验、不落库。同步和开通均无需探测邮箱能力或配置开关。登录邮箱按[本地账户规则](../product/workflows/accounts.md#开通与邮箱)维护，代码调整见 [M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通)。
 
 M0-02 的初读遇到超时、429 或 5xx 时，丢弃本轮并从首页最多重试一次。超时或缺少 `Retry-After` 时默认等待 1 秒。收到该响应头时按提示等待，值为空、无法解析或超过本地 30 秒预算时直接结束。本轮已进入复查时，任何失败均暂缓发布。只记录错误分类和格式有效的 `requestId`。
 

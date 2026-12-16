@@ -8,7 +8,7 @@ source_of_truth: "domain-model.md"
 
 # 数据库表与持久化约束
 
-[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)在本地原型中由 `0003` 建立，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -44,7 +44,7 @@ source_of_truth: "domain-model.md"
 
 ## M1-01 账户表
 
-以下为 [R1 变更](../product/scope.md#范围和需求)后的目标结构。实施进度见 [M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)。
+以下为 [R1 变更](../product/scope.md#范围和需求)后的目标结构。本地原型中的账户模型 `apps/server/app/accounts/models.py` 和迁移 `0003_管理账户与邮箱记录.py` 仍采用原方案，实施进度见 [M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通)。
 
 | 表 | 字段和约束 | 写入与恢复 |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ source_of_truth: "domain-model.md"
 
 后续通过 Alembic 迁移移除 `members` 和 `directory_sync_items` 的 `email` 列，保留已有迁移历史。目标模型去掉 `email_source`、`directory_email` 和 `email_review_required`，停止产生 `source_changed` 事件。升级须保留成员 ID、账户绑定、登录邮箱及已有操作历史，不能用目录字段回填账户或自动开通。
 
-按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录。
+只在临时库演练降级。`0003` 降回 `0002` 会删除账户和邮箱记录。按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录，原型的升级与恢复测试位于 `apps/server/tests/test_account_migration.py`。
 
 ## 字段与默认值
 

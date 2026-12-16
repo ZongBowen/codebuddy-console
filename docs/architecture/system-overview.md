@@ -2,7 +2,7 @@
 title: 系统架构总览
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -62,6 +62,7 @@ flowchart LR
 | [ADR-0001](decisions/ADR-0001-fastapi-sqlite.md) | FastAPI、SQLite 和单机运行的适用条件 |
 | [ADR-0002](decisions/ADR-0002-department-history.md) | 归属历史如何表达当前值 |
 | [ADR-0003](decisions/ADR-0003-background-jobs.md) | 持久化调度、执行代次与中断恢复 |
+| [ADR-0004](decisions/ADR-0004-local-login-email.md) | 成员目录与本地账户在登录邮箱管理上的职责边界 |
 
 影响多个模块且切换成本高的选择按[决策模板](decisions/template.md)记录。
 

@@ -8,7 +8,7 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)和 [M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)。[M1-01 初始化与开通](#m1-01-初始化与开通)的验证命令仅适用于本地原型。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-当前迁移后，`alembic current --check-heads` 显示 `0002 (head)`。已有 `0001` 库也要执行升级。应用和 Alembic 共用目录锁，运行迁移或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+迁移后，M0 的 `alembic current --check-heads` 显示 `0002 (head)`，M1-01 本地原型显示 `0003 (head)`。旧库需升级到对应版本。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-日志中的 `database=ok migration=0002` 表示数据库检查通过。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，例如 M0 的 `database=ok migration=0002`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -164,7 +164,14 @@ PYTHONTZPATH="" uv run --directory apps/server --locked pytest -q tests/test_che
 
 ### M1-01 初始化与开通
 
-按[修订后的 M1-01](../../specs/m1/tasks.md#登录邮箱改为本地指定)，[部署端初始化](../operations/deployment.md#首次部署)和后续开通都应显式接收登录邮箱。账户服务的 `bootstrap` 与 `open_account` 共用校验规则，后者检查 P4。登录与会话接入前，不开放账户 HTTP 路由。
+以下命令用于复核[原方案的本地验证记录](../quality/acceptance.md#m1-01-原方案本地验证记录)。仅在包含 M1-01 原型的 `apps/server` 下完成 `uv sync --locked` 后执行，无需企业配置。
+
+```bash
+uv run --locked python -m scripts.bootstrap_admin --help
+uv run --locked pytest -q tests/test_accounts.py tests/test_account_migration.py
+```
+
+部署命令 `scripts/bootstrap_admin.py` 会读取上游目录并写入本地数据库，实际使用见[首次部署](../operations/deployment.md#首次部署)。按[修订后的 M1-01](../../specs/m1/tasks.md#m1-01-初始化与开通)，账户服务 `app/accounts/service.py` 的 `bootstrap` 与 `open_account` 均须显式接收登录邮箱，后者检查 P4。原型及其测试仍需按新规则调整。登录与会话接入前，不开放账户 HTTP 路由。
 
 ### 后端检查与构建
 

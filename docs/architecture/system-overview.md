@@ -2,7 +2,7 @@
 title: 系统架构总览
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-19"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -69,7 +69,8 @@ flowchart LR
 | [ADR-0008](decisions/ADR-0008-admin-transfer.md) | 管理员调处与账户撤权在同一事务生效 |
 | [ADR-0009](decisions/ADR-0009-usage-retention.md) | 长期保留用量查询及明细，按原查询 ID 从本地读取 |
 | [ADR-0010](decisions/ADR-0010-usage-by-date.md) | 原区间合计方案，已由 ADR-0011 替代 |
-| [ADR-0011](decisions/ADR-0011-usage-events.md) | 按用量事件保存历史，按授权成员和时间汇总 |
+| [ADR-0011](decisions/ADR-0011-usage-events.md) | 原事件覆盖方案，已由 ADR-0012 替代 |
+| [ADR-0012](decisions/ADR-0012-usage-day-coverage.md) | 按成员自然日采集、永久复用历史用量，保留逐条计量明细 |
 
 影响多个模块且切换成本高的选择按[决策模板](decisions/template.md)记录。
 

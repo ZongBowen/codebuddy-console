@@ -2,7 +2,7 @@
 title: 数据库表与持久化约束
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-19"
 source_of_truth: "domain-model.md"
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: "domain-model.md"
 | `sessions`、`account_tokens` | 摘要、用途、账户、版本、到期、撤销或消费时间 | 摘要唯一，过期满 7 天后清理，匿名会话允许空账户 |
 | `departments`、`department_assignments` | 规范名、状态、成员、可空研发处、生效区间、名称快照、操作者 | 名称企业内唯一，按成员与时间查历史，按处查当前名单 |
 | `quota_cycles` | 原始边界、规范化区间、模式、档位、配置版本和观测时刻 | 完整有效周期才进入选择器，企业和区间可查 |
-| `usage_events`、`usage_coverage` | [历史事件与完整覆盖区间](#m2-用量查询与历史明细) | 事件按企业与上游记录标识去重，按成员和时间检索，不关联查询或研发处 |
+| `usage_day_coverage`、`usage_events` | [每日完整覆盖与历史事件](#m2-用量查询与历史明细) | 每个企业、成员、自然日最多一条覆盖。按覆盖和事件时间检索明细，不关联查询或研发处 |
 | `usage_queries`、`usage_query_targets` | 查询状态、报表与本次归属快照 | 仅供报表重开、下钻及授权核对 |
 | `quota_previews`、`quota_preview_items` | 发起人、有效期、周期、范围、原因、每个成员的原值与目标值 | 预览与成员唯一，确认后冻结内容 |
 | `quota_operations` | 预览 ID、发起人、幂等键、请求摘要、任务状态、确认时间、排队截止时间、首次开始时间 | 预览 ID 唯一，企业、发起人和幂等键联合唯一。首次确认固定[排队截止时间](../product/workflows/quota-adjustment.md#执行时限)，失效任务的首次开始时间为空 |
@@ -94,43 +94,61 @@ source_of_truth: "domain-model.md"
 
 ## M2 用量查询与历史明细
 
-截至迁移 `0007` 尚无用量持久化表。M2 按 [ADR-0011](../architecture/decisions/ADR-0011-usage-events.md) 将历史用量保存到事件粒度。以下为拟建表和索引，真实字段约束需经 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。
+截至迁移 `0007` 尚无用量持久化表。以下为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。上游字段映射、时间精度和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
+
+### 每日完整覆盖
+
+`usage_day_coverage` 只保存达到确认时间并完整提交的自然日。以下字段均非空。
+
+| 字段 | 来源与约束 |
+| --- | --- |
+| `id` | 本地整数主键，另设 `UNIQUE (enterprise_id, id)` 供明细引用 |
+| `enterprise_id`、`member_id` | 同企业复合外键引用成员，按上游 `userId` 解析本地成员 ID |
+| `usage_date` | 企业时区自然日，使用 `YYYY-MM-DD`。约束 `UNIQUE (enterprise_id, member_id, usage_date)` |
+| `event_count`、`total_consumed` | 当日所属明细的实际行数和十进制合计。行数为非负整数，合计存十进制文本，均无默认值 |
+| `collected_at`、`evidence` | UTC 采集时间和完整性或零值依据。记录依据类型及适用接入配置，禁止存原始响应或游标 |
+
+写入前核对条数、合计和每行的本地日期。已确认无事件的零用量日保留一条覆盖，条数和合计均为零，无子行。有零消耗明细时仍按实际条数保留。缺少覆盖记录表示尚未完整采集，不能按零统计。
 
 ### 历史用量事件
 
-`usage_events` 每行对应上游 `/usage/members/detail` 的一条计量记录。表中不存查询 ID、查询起止日期或研发处。成员的区间合计从事件计算。
+`usage_events` 每行对应上游 `/usage/members/detail` 中一条纳入计费口径的明细。同一覆盖允许多行内容完全相同。
 
-| 字段 | 来源与用途 |
+| 字段 | 来源与约束 |
 | --- | --- |
-| `enterprise_id`、`member_id` | 同企业复合外键关联成员。按企业和上游 `userId`（UUID）解析稳定的本地成员 ID |
-| `record_id`、`event_id` | 上游 `recordId`、`eventId`。暂定前者作计费记录标识，后者如有则保留 |
-| `usage_time` | 上游 `usageTime` 依据核实的时区与精度转为 UTC，作为区间过滤依据 |
-| `credit_consumed` | 上游单条 `creditConsumed`，非空十进制文本，保留原有效精度 |
-| `event_type`、`model_name`、`client`、`consumption_type`、`package_id` | 保留上游提供的事件类型、模型、客户端、消耗类型和加量包标识，便于对账 |
-| `collected_at`、`active` | 本次采集时间、是否仍计入统计。经核实的上游撤销保留记录并排除计数 |
+| `id` | 本地自增整数主键，不按上游标识、内容或哈希建立唯一约束 |
+| `enterprise_id`、`coverage_id` | 非空复合外键引用 `usage_day_coverage (enterprise_id, id)`，由覆盖确定成员和日期 |
+| `record_id`、`request_id`、`event_id` | 保留上游提供的 `recordId`、`items[].requestId` 和可选 `eventId`，仅供对账 |
+| `usage_time` | 非空，按核实的时区与精度把 `usageTime` 转为 UTC。建立 `(coverage_id, usage_time)` 索引 |
+| `credit_consumed` | 非空，单条 `creditConsumed` 存十进制文本，保留原有效精度 |
+| `event_type`、`consumption_type`、`model_name`、`client`、`package_id` | 保留上游提供的事件类型、消耗类型、模型、客户端和加量包标识 |
 
-- 暂定唯一键 `(enterprise_id, record_id)`，建立 `(enterprise_id, member_id, usage_time)` 索引。不得用成员、时间和数值拼出唯一键。同秒同额的两条不同记录必须都计入。
-- 同键同内容重读只计一次。单次读取内跨页重复须核实分页完整性，无法证明无遗漏时失败。缺少稳定标识或同键冲突不得静默覆盖。刷新仅按联调已确认的更正、撤销语义处理，不能因某页缺行直接删除历史。
-- 按权限先取本次目标。下例为单人读取，参数由服务端校验。多人的结果按成员分别累加，再按本次归属分组。使用十进制计算，避免 SQLite 把文本隐式转成浮点求和。
+先按权限确定目标，用第一条查询逐人核对所需日期。整日直接使用日合计。首尾不足整日时，针对对应覆盖使用第二条查询，按原请求的 UTC 半开区间过滤。对同一时段只取其中一种结果。应用层用十进制求和，避免 SQLite 把文本转成浮点数。
 
 ```sql
-SELECT usage_time, credit_consumed
-FROM usage_events
+SELECT id, usage_date, event_count, total_consumed, collected_at, evidence
+FROM usage_day_coverage
 WHERE enterprise_id = :enterprise_id AND member_id = :member_id
-  AND usage_time >= :start_at AND usage_time < :end_exclusive
-  AND active = 1
-ORDER BY usage_time, record_id;
+  AND usage_date >= :first_date AND usage_date < :end_date_exclusive
+ORDER BY usage_date;
+
+SELECT e.usage_time, e.credit_consumed
+FROM usage_day_coverage AS c
+JOIN usage_events AS e ON e.enterprise_id = c.enterprise_id AND e.coverage_id = c.id
+WHERE c.enterprise_id = :enterprise_id AND c.member_id = :member_id
+  AND c.id = :coverage_id
+  AND e.usage_time >= :start_at AND e.usage_time < :end_exclusive
+ORDER BY e.usage_time, e.id;
 ```
 
-### 完整覆盖区间与报表
+### 查询与报表
 
 | 表 | 主要字段 | 约束与用途 |
 | --- | --- | --- |
-| `usage_coverage` | `enterprise_id`、`member_id`、`start_at`、`end_exclusive`、`collected_at`、`evidence` | 同企业成员的已核实完整区间，保留覆盖或零用量依据。按企业、成员和起止时间索引。只登记已完整提交的区间，不存查询 ID 或用量合计 |
-| `usage_queries` | 企业、查询 ID、请求范围与实际截点、授权范围、任务状态、采集时间范围、报表快照 | 快照只用于重开原 ID 和下钻。成功时冻结本次汇总和逐人展示结果，失败时无用量结果。禁止把快照用于新历史统计 |
+| `usage_queries` | 企业、查询 ID、请求范围与实际截点、企业时区与确认时间配置、授权范围、任务状态、采集时间范围、报表快照 | 快照只用于重开原 ID 和下钻。成功时冻结本次汇总和逐人展示结果，失败时无用量结果。禁止把快照用于新查询统计 |
 | `usage_query_targets` | 企业、查询 ID、成员及其 UUID、显示名、归属 ID 和名称、版本 | 每次查询每人唯一，保存当时的授权名单与归属。与查询、成员建立同企业复合外键 |
 
-先按成员核对完整覆盖，再读取事件，不能通过首末事件时间推断覆盖。有效覆盖可跨相邻区间，重叠只覆盖一次。覆盖表用于判定，禁止直接与事件多对多连接求和。用量修订和覆盖更新在同一事务提交，历史报表不改写。
+今天和未到确认时间的昨天只在本次成功报表中保留统计结果，不写历史两表。刷新新建报表，不改写已确认日期和旧报表。
 
 ## 字段与默认值
 
@@ -142,7 +160,7 @@ ORDER BY usage_time, record_id;
 | 登录邮箱 | 本地账户的登录邮箱及规范化值必填 | 按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)校验，未开通成员无需邮箱 |
 | `sessions.account_id`、密码哈希 | 匿名会话的账户引用、激活前的哈希可空 | 登录与激活按[认证流程](../security/authentication.md)赋值 |
 | `department_assignments` | `member_id`、`valid_from` 非空。`department_id`、`valid_to` 可空 | 新开放区间的 `valid_to` 为 `NULL`，结束时严格晚于起点 |
-| `usage_events.credit_consumed` | 单条消耗量为非空十进制文本，关联成员非空 | 无默认值，按十进制解析，缺失不能补零 |
+| `usage_events.credit_consumed` | 单条消耗量为非空十进制文本，所属覆盖非空 | 无默认值，按十进制解析，缺失不能补零 |
 | 限额和发送意图 | 有限额度为整数，其他情况保留类型。发送意图在写前落库 | 数值范围按[上游接入](../contracts/codebuddy-integration.md)校验。回查时间和结果独立记录 |
 | `quota_operation_items` | `member_id` 非空，`released_at` 允许空 | 建立占用时为空，释放条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |
 
@@ -172,9 +190,9 @@ WHERE released_at IS NULL;
 
 业务对象与入队记录一起提交，远程调用在事务外完成。表重建后核对外键和部分索引，执行[升级检查](../operations/deployment.md#发布)。删除及清理见[保留策略](retention.md)。
 
-M2 按 [ADR-0005](../architecture/decisions/ADR-0005-usage-query-results.md) 将冻结的查询输入和用量结果分开。上游读取期间不逐批写入用量。全部校验通过后，一次事务提交全部明细、汇总和成功状态。任一步失败须回滚，失败原因记在查询上，禁止以空值明细占位。
+M2 按 [ADR-0005](../architecture/decisions/ADR-0005-usage-query-results.md) 将查询输入和结果分开。上游读取期间不逐批写入用量。提交时复核权限、任务所有权和每日覆盖。并发时若该日已提交，复用已有覆盖并据此核算报表，不能向已存在的覆盖追加明细。
 
-按 [ADR-0009](../architecture/decisions/ADR-0009-usage-retention.md) 长期保留报表和事件。首次读取和刷新历史时，本次新增或修订的事件、覆盖、报表快照和成功状态一起提交或回滚。本地汇总仅新增本次查询和报表快照。
+全部校验通过后将新增每日覆盖及其明细、报表快照和成功状态一起提交，按 [ADR-0009](../architecture/decisions/ADR-0009-usage-retention.md) 长期保留。全部命中本地时只新增查询及其快照。任一步失败整笔回滚，仅在查询上记录失败状态和脱敏原因。
 
 ---
 

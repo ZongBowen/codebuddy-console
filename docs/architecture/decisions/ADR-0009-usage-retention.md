@@ -2,7 +2,7 @@
 title: ADR-0009 长期保留用量查询和明细
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-19"
 source_of_truth: "../../data/retention.md"
 ---
 
@@ -21,7 +21,7 @@ source_of_truth: "../../data/retention.md"
 
 ## 决定
 
-从 M2 起，按[保留策略](../../data/retention.md#保留期限)长期保存查询及其快照。按原 ID 读取时，服务端按 [P2](../../security/authorization.md#共享链接与后台任务) 重新鉴权，从本地返回同一版本的汇总和明细。刷新产生新记录，旧记录不被覆盖。新查询取数规则见 [ADR-0011](ADR-0011-usage-events.md)。
+从 M2 起，按[保留策略](../../data/retention.md#保留期限)长期保存查询及其快照。按原 ID 读取时，服务端按 [P2](../../security/authorization.md#共享链接与后台任务) 重新鉴权，从本地返回同一版本的汇总和明细。刷新产生新记录，旧记录不被覆盖。新查询取数规则见 [ADR-0012](ADR-0012-usage-day-coverage.md)。
 
 ## 理由
 
@@ -37,7 +37,7 @@ source_of_truth: "../../data/retention.md"
 
 ## 替代关系
 
-无。沿用 [ADR-0005](ADR-0005-usage-query-results.md) 的整次提交与失败处理。[ADR-0011](ADR-0011-usage-events.md) 补充按事件保存和汇总的规则。
+无。沿用 [ADR-0005](ADR-0005-usage-query-results.md) 的整次提交与失败处理。[ADR-0012](ADR-0012-usage-day-coverage.md) 补充每日覆盖与事件的复用规则。当天及未确认日的报表长期保留，实时读数不登记历史覆盖。
 
 ---
 

@@ -1,12 +1,14 @@
 ---
 title: ADR-0011 按事件保存历史用量
-status: accepted
+status: superseded
 owner: 项目维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-19"
 source_of_truth: "../../product/workflows/usage.md"
 ---
 
 # ADR-0011 按事件保存历史用量
+
+自 M2 起由 [ADR-0012](ADR-0012-usage-day-coverage.md) 替代。以下保留原决定，按成员自然日采集与复用的规则见新记录。
 
 ## 背景
 

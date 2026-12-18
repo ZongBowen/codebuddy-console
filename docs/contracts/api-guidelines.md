@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-19"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -123,9 +123,9 @@ source_of_truth: "../product/roles-and-permissions.md"
 }
 ```
 
-普通历史查询按[成员与事件时间](../product/workflows/usage.md#本地读取与刷新)在完整覆盖区间内汇总。命中本地明细返回 `200`、本次查询 ID 和采集时间范围。无需匹配旧查询的起止时间。按 ID 读取状态、汇总或成员明细时复核 P2，直接读原报表快照。
+周期和自定义查询都按[成员与自然日](../product/workflows/usage.md#本地读取与刷新)确定数据来源。所有目标日期均有覆盖时直接汇总，返回 `200`、本次查询 ID 和采集时间范围。无需匹配旧查询的起止时间。按 ID 读取状态、汇总或成员明细时复核 P2，直接读原报表快照。
 
-当前周期和进行中区间每次提交都读上游。新建任务时返回 `202` 和新查询 ID。前端退避轮询 `GET /api/v1/usage/queries/81`，终态或离开页面时停止。下例为[四人对账样例](../product/workflows/usage.md#四人对账样例)中上游遗漏一人的查询状态。
+需要获取缺失整日或实时读数时新建任务，返回 `202` 和新查询 ID。前端退避轮询 `GET /api/v1/usage/queries/81`，终态或离开页面时停止。下例为[四人对账样例](../product/workflows/usage.md#四人对账样例)中上游遗漏一人的查询状态。
 
 ```json
 {
@@ -138,7 +138,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 }
 ```
 
-查询 81 没有可读取的用量结果。选择“重新查询”或主动刷新时，以当前筛选条件再次提交 `POST /usage/queries`，请求体带 `"refresh": true`，绕过历史复用并取得新 ID。名单不变时重新读取全部四人，不提供按失败成员补查的接口。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
+查询 81 没有可读取的用量结果。选择“重新查询”或主动刷新时，以当前筛选条件再次提交 `POST /usage/queries`，请求体带 `"refresh": true`，取得新 ID 并按创建时的权限和归属统计。该标记不绕过已确认的每日覆盖。名单不变时核实全部四人，缺失与未确认部分重新读取，不提供按失败成员补查的接口。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
 
 ## 调额示例
 

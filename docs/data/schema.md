@@ -2,13 +2,13 @@
 title: 数据库表与持久化约束
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-18"
 source_of_truth: "domain-model.md"
 ---
 
 # 数据库表与持久化约束
 
-[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，`0005` 增加[会话和链接](#m1-02-会话和链接)，`0006` 增加[研发处与归属](#m1-03-研发处与归属)，`0007` 支持[调处撤权](#m1-03-调处撤权)，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -20,12 +20,13 @@ source_of_truth: "domain-model.md"
 | `directory_sync_runs`、`directory_sync_items` | 代次、页号、计数、暂存内容、错误 | 同次同步按 UUID 去重，完成后发布 |
 | `members` | 远端 UUID、姓名、加入时间、存在及启用状态、成员版本 | 企业与 UUID 唯一，来源资料与本地归属分开更新 |
 | `accounts` | 成员、登录邮箱、规范化邮箱、密码哈希、状态、角色、会话版本 | 企业内成员唯一、规范化邮箱唯一，激活前可无密码 |
-| `sessions`、`account_tokens` | 摘要、用途、账户、版本、到期、撤销或消费时间 | 摘要唯一，按到期时间清理，匿名会话允许空账户 |
+| `sessions`、`account_tokens` | 摘要、用途、账户、版本、到期、撤销或消费时间 | 摘要唯一，过期满 7 天后清理，匿名会话允许空账户 |
 | `departments`、`department_assignments` | 规范名、状态、成员、可空研发处、生效区间、名称快照、操作者 | 名称企业内唯一，按成员与时间查历史，按处查当前名单 |
 | `quota_cycles` | 原始边界、规范化区间、模式、档位、配置版本和观测时刻 | 完整有效周期才进入选择器，企业和区间可查 |
-| `usage_queries`、`usage_query_items` | 范围、版本、状态、采样区间、人数、成员、归属、用量与额度 | 查询与成员唯一，缺失用量允许空值并带原因 |
+| `usage_events`、`usage_coverage` | [历史事件与完整覆盖区间](#m2-用量查询与历史明细) | 事件按企业与上游记录标识去重，按成员和时间检索，不关联查询或研发处 |
+| `usage_queries`、`usage_query_targets` | 查询状态、报表与本次归属快照 | 仅供报表重开、下钻及授权核对 |
 | `quota_previews`、`quota_preview_items` | 发起人、有效期、周期、范围、原因、每个成员的原值与目标值 | 预览与成员唯一，确认后冻结内容 |
-| `quota_operations` | 预览 ID、发起人、幂等键、请求摘要、任务状态 | 预览 ID 唯一，企业、发起人和幂等键联合唯一 |
+| `quota_operations` | 预览 ID、发起人、幂等键、请求摘要、任务状态、确认时间、排队截止时间、首次开始时间 | 预览 ID 唯一，企业、发起人和幂等键联合唯一。首次确认固定[排队截止时间](../product/workflows/quota-adjustment.md#执行时限)，失效任务的首次开始时间为空 |
 | `quota_batches`、`quota_operation_items` | 任务、发送意图、批次、成员、旧值、目标、回查、结果、释放时间 | 任务与成员唯一，未释放的成员只能被一个任务占用 |
 | `background_jobs`、`job_schedules` | 任务类型、业务对象、状态、执行代次、检查点、下次运行时间 | 活动任务去重，按状态与到期时间领取 |
 | `audit_logs` | 时间、操作者、角色、动作、对象、脱敏前后值、请求 ID | 应用仅追加，按企业、时间与对象查阅。更正通过新事件关联原记录 |
@@ -38,9 +39,9 @@ source_of_truth: "domain-model.md"
 | --- | --- | --- |
 | `directory_sync_runs` | `id` 标识轮次，部分唯一索引 `uq_directory_running` 限制每企业至多一轮 `running`。初读 `scan=1`，复查为 2。`page_num` 从 0 记录最后暂存页，`total_count` 首页前可空。`request_id` 与脱敏 `error` 可空 | 仅 `published` 有 `sampled_at`。按企业、状态及 `id` 倒序取最近发布的采样时间。`failed` 不刷新目录 |
 | `directory_sync_items` | 复合外键 `(enterprise_id, run_id)` 关联轮次，按企业、轮次、`scan`、`user_id` 唯一，`page_num` 从 1 开始 | 每页单独提交。发布或失败时清理本轮暂存，重启后的下次同步先使残留轮次失效，再从首页读取 |
-| `members` | 企业与 `user_id` 唯一。`user_name`、`enabled` 必填，`joined_at` 可空。与暂存表共用来源字段。`present` 表示在册，`version` 初始为 1，资料或在册状态变化时递增 | 读取在册名单需按企业和 `present` 筛选，禁用者仍可在册。离开时保留最后的来源资料和本地 ID，重新加入时复用。发布事务同时更新成员和轮次 |
+| `members` | 企业与 `user_id` 唯一。`user_name`、`enabled` 必填，`joined_at` 可空。与暂存表共用来源字段。`present` 表示在册，`version` 初始为 1，资料、在册状态或归属变化时递增 | 读取在册名单需按企业和 `present` 筛选，禁用者仍可在册。离开时保留最后的来源资料和本地 ID，重新加入时复用。发布事务同时更新成员和轮次 |
 
-`0002` 降级到 `0001` 会删除三张表。只在临时库演练降级。恢复时使用[配套快照](../operations/backup-restore.md#恢复步骤)，检查[目录约束](../../apps/server/tests/test_directory_migration.py)并核对最近一次发布的成员和采样时间。
+`0002` 降级到 `0001` 会删除三张表。只在临时库演练降级。升级后检查[目录约束](../../apps/server/tests/test_directory_migration.py)并核对最近一次发布的成员和采样时间。
 
 ## M1-01 账户表
 
@@ -48,12 +49,88 @@ source_of_truth: "domain-model.md"
 
 | 表 | 字段和约束 | 写入与恢复 |
 | --- | --- | --- |
-| `accounts` | 同企业外键关联成员，企业内 `member_id` 和 `normalized_email` 分别唯一。保留手工录入的 `login_email` 和规范化值。角色限 `super_admin` 和 `admin` | 开通时状态为 `pending_activation`，密码哈希为空，`session_version` 为 1。`active` 要求已有密码哈希，`disabled` 保留绑定和邮箱占用 |
+| `accounts` | 同企业外键关联成员，企业内 `member_id` 和 `normalized_email` 分别唯一。保留手工录入的 `login_email` 和规范化值。登录角色限 `super_admin` 和 `admin`，调处撤权后为空 | 初始化和控制台开通时为 `pending_activation`，密码哈希为空，`session_version` 为 1。`active` 要求已有密码哈希，`disabled` 保留绑定和邮箱占用 |
 | `account_email_events` | 按账户、事件 ID 查本地邮箱历史。保留登录邮箱、规范化值、操作类型、操作者、同企业目录轮次和 UTC 时间 | 部署初始化记为 `bootstrap`，超管开通记为 `opened` 并关联同企业操作者。换绑时另记事件。事件与对应账户变更同事务提交，目录发布不写邮箱事件 |
 
 `0004` 使用 SQLite 的 `DROP COLUMN`（3.35 及以上）移除 `members` 和 `directory_sync_items` 的 `email`。在外键检查开启的事务内重建账户和事件表，去掉 `email_source`、`directory_email` 和 `email_review_required`。保留原成员 ID、账户绑定、登录邮箱、规范化值与所有历史事件，包括旧的 `source_changed`。升级不自动开通或回填邮箱，目录发布不再写入邮箱事件。
 
-只在临时库演练降级。`0004` 降回 `0003` 时保留账户和事件，来源按 `manual` 兼容旧结构，复核标记为假，目录邮箱为空。已移除的字段值只能从升级前备份还原。`0003` 降回 `0002` 会删除账户和邮箱记录。按[恢复步骤](../operations/backup-restore.md#恢复步骤)复核成员绑定、角色、状态和邮箱操作记录，见[升级与恢复测试](../../apps/server/tests/test_account_migration.py)。
+只在临时库演练降级。`0004` 降回 `0003` 时保留账户和事件，来源按 `manual` 兼容旧结构，复核标记为假，目录邮箱为空。已移除的字段值无法通过降级还原。`0003` 降回 `0002` 会删除账户和邮箱记录。升级后复核成员绑定、角色、状态和邮箱操作记录，见[升级与恢复测试](../../apps/server/tests/test_account_migration.py)。
+
+[调处撤权设计](../architecture/decisions/ADR-0008-admin-transfer.md)要求保留账户与成员的唯一绑定、邮箱占用和历史。降权后账户停用，原角色只作历史追溯，不能据此恢复管理员资格。[迁移 0007](#m1-03-调处撤权) 区分一般停用和调处撤权。
+
+## M1-02 会话和链接
+
+[迁移 0005](../../apps/server/migrations/versions/0005_会话与一次性链接.py)保留原账户和邮箱记录，扩展邮箱事件类型。超管换绑记为 `rebound`，部署恢复新建账户记为 `recovered`。
+
+[部署端重新设置超管](../architecture/decisions/ADR-0006-super-admin-reset.md)设计沿用现有表。目标账户的角色、登录邮箱、密码哈希与 `active` 状态在同一事务生效。已有账户递增会话版本并撤销原会话和链接。记录操作及邮箱变动，不签发新令牌。
+
+| 表 | 约束与用途 |
+| --- | --- |
+| `sessions` | 标识摘要作主键。匿名会话的账户和版本同时为空。按企业与账户撤销，检查空闲期限、绝对期限和撤销时间 |
+| `account_tokens` | 令牌摘要作主键。关联同企业账户，绑定规范化邮箱、用途与版本，消费时间与撤销时间互斥 |
+| `account_events` | 按企业、账户和事件 ID 查交付、消费、改密、角色、停用和恢复操作，保留同企业操作者和目录轮次。目录发布及部署操作的账户操作者为空 |
+
+[当前实现](../../apps/server/app/accounts/auth.py)创建匿名会话时会清理已到绝对到期时间的记录。[新版清理规则](retention.md#保留期限)要求过期满 7 天后才可删除，待 M1-02 调整。仅在临时库演练降级，降回 `0004` 会删除上述三表，出现旧版无法表示的邮箱事件时降级失败并回滚。
+
+## M1-03 研发处与归属
+
+[迁移 0006](../../apps/server/migrations/versions/0006_研发处与归属历史.py) 给原库所有成员从升级时刻起补一条待分配记录，保留成员版本和账户。新成员从完整发布的采样时刻开始记录。早于首条记录的归属未知。[模型](../../apps/server/app/departments/models.py)使用同企业复合外键关联成员、研发处和操作者。
+
+| 表 | 约束与用途 |
+| --- | --- |
+| `departments` | 企业内规范名唯一，`archived_at` 为空表示可用。版本从 1 开始，重命名和归档时递增。归档保留名称占用 |
+| `department_assignments` | 以[开放记录](#唯一部分索引)为当前归属。保存生效时的名称和操作者，待分配时研发处 ID 和名称均为空。区间结束时刻严格晚于起点。按当前研发处统计在册人数，按成员和生效时刻查历史 |
+| `department_events` | 同事务追加创建、重命名、归档、调处和确认离开记录。保存操作者、角色、时间、前后处名与 ID。人工调处按人记录原因，同批共享本地请求 ID。自动移出时操作者为空，按 `directory:轮次ID` 追溯 |
+
+重命名不改写旧区间。创建查询时从开放记录与研发处表读取当前 ID、名称和版本，连同成员版本保存。调处和同步确认离开见[业务流程](../product/workflows/departments.md)。降回 `0005` 将删除上述三张表，仅限临时库演练。
+
+## M1-03 调处撤权
+
+[迁移 0007](../../apps/server/migrations/versions/0007_调处撤销管理角色.py) 在同一事务中暂存引用账户的六张表的数据，重建账户表并恢复外键引用。保持原账户、版本、凭据摘要和历史记录。旧的停用账户保留角色，升级时不推断过去是否发生过调处。
+
+- `accounts.role` 为空表示没有管理角色，仅允许账户停用且密码哈希为空。调离原处的管理员在归属变更事务中清空角色与密码，递增会话版本并撤销全部会话和未消费链接。一般停用保留角色。
+- `account_events` 增加可空的 `request_id`。`admin_revoked_transfer` 与对应成员的 `department_events` 共享请求 ID、生效时间和操作者。完整复查确认离开使用 `directory:轮次ID`。重新授权记为 `admin_regranted`，回到待激活。
+- 仅在临时库演练降级。`0006` 不支持空角色，仍有撤权账户时降级将失败并回滚。可降级的库也会丢失账户事件请求 ID。参见[迁移测试](../../apps/server/tests/test_department_migration.py)。
+
+## M2 用量查询与历史明细
+
+截至迁移 `0007` 尚无用量持久化表。M2 按 [ADR-0011](../architecture/decisions/ADR-0011-usage-events.md) 将历史用量保存到事件粒度。以下为拟建表和索引，真实字段约束需经 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。
+
+### 历史用量事件
+
+`usage_events` 每行对应上游 `/usage/members/detail` 的一条计量记录。表中不存查询 ID、查询起止日期或研发处。成员的区间合计从事件计算。
+
+| 字段 | 来源与用途 |
+| --- | --- |
+| `enterprise_id`、`member_id` | 同企业复合外键关联成员。按企业和上游 `userId`（UUID）解析稳定的本地成员 ID |
+| `record_id`、`event_id` | 上游 `recordId`、`eventId`。暂定前者作计费记录标识，后者如有则保留 |
+| `usage_time` | 上游 `usageTime` 依据核实的时区与精度转为 UTC，作为区间过滤依据 |
+| `credit_consumed` | 上游单条 `creditConsumed`，非空十进制文本，保留原有效精度 |
+| `event_type`、`model_name`、`client`、`consumption_type`、`package_id` | 保留上游提供的事件类型、模型、客户端、消耗类型和加量包标识，便于对账 |
+| `collected_at`、`active` | 本次采集时间、是否仍计入统计。经核实的上游撤销保留记录并排除计数 |
+
+- 暂定唯一键 `(enterprise_id, record_id)`，建立 `(enterprise_id, member_id, usage_time)` 索引。不得用成员、时间和数值拼出唯一键。同秒同额的两条不同记录必须都计入。
+- 同键同内容重读只计一次。单次读取内跨页重复须核实分页完整性，无法证明无遗漏时失败。缺少稳定标识或同键冲突不得静默覆盖。刷新仅按联调已确认的更正、撤销语义处理，不能因某页缺行直接删除历史。
+- 按权限先取本次目标。下例为单人读取，参数由服务端校验。多人的结果按成员分别累加，再按本次归属分组。使用十进制计算，避免 SQLite 把文本隐式转成浮点求和。
+
+```sql
+SELECT usage_time, credit_consumed
+FROM usage_events
+WHERE enterprise_id = :enterprise_id AND member_id = :member_id
+  AND usage_time >= :start_at AND usage_time < :end_exclusive
+  AND active = 1
+ORDER BY usage_time, record_id;
+```
+
+### 完整覆盖区间与报表
+
+| 表 | 主要字段 | 约束与用途 |
+| --- | --- | --- |
+| `usage_coverage` | `enterprise_id`、`member_id`、`start_at`、`end_exclusive`、`collected_at`、`evidence` | 同企业成员的已核实完整区间，保留覆盖或零用量依据。按企业、成员和起止时间索引。只登记已完整提交的区间，不存查询 ID 或用量合计 |
+| `usage_queries` | 企业、查询 ID、请求范围与实际截点、授权范围、任务状态、采集时间范围、报表快照 | 快照只用于重开原 ID 和下钻。成功时冻结本次汇总和逐人展示结果，失败时无用量结果。禁止把快照用于新历史统计 |
+| `usage_query_targets` | 企业、查询 ID、成员及其 UUID、显示名、归属 ID 和名称、版本 | 每次查询每人唯一，保存当时的授权名单与归属。与查询、成员建立同企业复合外键 |
+
+先按成员核对完整覆盖，再读取事件，不能通过首末事件时间推断覆盖。有效覆盖可跨相邻区间，重叠只覆盖一次。覆盖表用于判定，禁止直接与事件多对多连接求和。用量修订和覆盖更新在同一事务提交，历史报表不改写。
 
 ## 字段与默认值
 
@@ -65,13 +142,13 @@ source_of_truth: "domain-model.md"
 | 登录邮箱 | 本地账户的登录邮箱及规范化值必填 | 按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)校验，未开通成员无需邮箱 |
 | `sessions.account_id`、密码哈希 | 匿名会话的账户引用、激活前的哈希可空 | 登录与激活按[认证流程](../security/authentication.md)赋值 |
 | `department_assignments` | `member_id`、`valid_from` 非空。`department_id`、`valid_to` 可空 | 新开放区间的 `valid_to` 为 `NULL`，结束时严格晚于起点 |
-| `usage_query_items` | 消耗量为可空十进制文本，关联成员和查询非空 | 缺失时附原因，不能默认零。汇总前按数值解析 |
+| `usage_events.credit_consumed` | 单条消耗量为非空十进制文本，关联成员非空 | 无默认值，按十进制解析，缺失不能补零 |
 | 限额和发送意图 | 有限额度为整数，其他情况保留类型。发送意图在写前落库 | 数值范围按[上游接入](../contracts/codebuddy-integration.md)校验。回查时间和结果独立记录 |
 | `quota_operation_items` | `member_id` 非空，`released_at` 允许空 | 建立占用时为空，释放条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |
 
 ## 唯一部分索引
 
-建议在迁移中建立以下两个 [SQLite 唯一部分索引](https://www.sqlite.org/partialindex.html)。成员字段非空。结束归属时要求终点晚于起点。历史导入在事务中另行检查所有区间是否相交。
+以下 [SQLite 唯一部分索引](https://www.sqlite.org/partialindex.html)中，归属索引由 `0006` 建立，额度索引待 M3。成员字段非空。结束归属时要求终点晚于起点。历史导入在事务中另行检查所有区间是否相交。
 
 ```sql
 CREATE UNIQUE INDEX uq_assignment_open
@@ -93,7 +170,11 @@ WHERE released_at IS NULL;
 
 使用本地磁盘，开启 WAL，各连接启用外键和有界忙等待。涉及读取后更新的写入采用短 `BEGIN IMMEDIATE` 事务。锁冲突回滚并重新校验，只重试本地事务。参见 [SQLite WAL](https://www.sqlite.org/wal.html)。
 
-业务对象与入队记录一起提交，远程调用在事务外完成。表重建后核对外键和部分索引，执行[升级与恢复检查](../operations/backup-restore.md)。删除及清理见[保留策略](retention.md)。
+业务对象与入队记录一起提交，远程调用在事务外完成。表重建后核对外键和部分索引，执行[升级检查](../operations/deployment.md#发布)。删除及清理见[保留策略](retention.md)。
+
+M2 按 [ADR-0005](../architecture/decisions/ADR-0005-usage-query-results.md) 将冻结的查询输入和用量结果分开。上游读取期间不逐批写入用量。全部校验通过后，一次事务提交全部明细、汇总和成功状态。任一步失败须回滚，失败原因记在查询上，禁止以空值明细占位。
+
+按 [ADR-0009](../architecture/decisions/ADR-0009-usage-retention.md) 长期保留报表和事件。首次读取和刷新历史时，本次新增或修订的事件、覆盖、报表快照和成功状态一起提交或回滚。本地汇总仅新增本次查询和报表快照。
 
 ---
 

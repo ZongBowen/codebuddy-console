@@ -2,7 +2,7 @@
 title: ADR-0003 持久化任务与应用内执行器
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-17"
 source_of_truth: "../system-overview.md"
 ---
 
@@ -10,7 +10,7 @@ source_of_truth: "../system-overview.md"
 
 ## 背景
 
-成员同步和用量查询需要跨页恢复。额度写入发生中断后，需要辨认已保存的发送意图。
+成员同步和用量查询需要处理跨页读取中断。额度写入发生中断后，需要辨认已保存的发送意图。
 
 ## 候选方案
 
@@ -18,7 +18,7 @@ source_of_truth: "../system-overview.md"
 
 ## 决定
 
-采用[持久化任务表](../../data/schema.md#持久化约束)与[应用内执行器](../runtime-flows.md)。每页或批次提交检查点，领取时更新执行代次。
+采用[持久化任务表](../../data/schema.md#持久化约束)与[应用内执行器](../runtime-flows.md)。原方案每页或批次提交检查点，领取时更新执行代次。自 M2 起用量查询按 [ADR-0005](ADR-0005-usage-query-results.md) 整次提交。
 
 ## 理由
 
@@ -34,7 +34,7 @@ source_of_truth: "../system-overview.md"
 
 ## 替代关系
 
-无。依赖[ADR-0001](ADR-0001-fastapi-sqlite.md)的单实例假设。
+依赖[ADR-0001](ADR-0001-fastapi-sqlite.md)的单实例假设。自 M2 起，[ADR-0005](ADR-0005-usage-query-results.md) 替代用量查询的分页检查点与跨页恢复约定。其他任务不变。
 
 ---
 

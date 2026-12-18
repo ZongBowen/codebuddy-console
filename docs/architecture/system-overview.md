@@ -2,7 +2,7 @@
 title: 系统架构总览
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-17"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
 
 - 浏览器从同源入口读取个人能力，按[服务端授权检查](../security/authorization.md)获取查询或任务 ID。前台按 ID 轮询，离开页面后由[后台执行器](runtime-flows.md)继续处理。
 - 适配器负责[上游响应与错误分类](../contracts/codebuddy-integration.md)。[数据模型](../data/domain-model.md)说明领域关系，[持久化约束](../data/schema.md)说明事务与索引。
-- 工程结构与构建见[开发指南](development.md)。单实例启动、版本配对和回退见[部署与发布](../operations/deployment.md)。
+- 工程结构与构建见[开发指南](development.md)。单实例启动、版本配对和升级检查见[部署与发布](../operations/deployment.md)。
 
 ## 架构决策
 
@@ -63,6 +63,13 @@ flowchart LR
 | [ADR-0002](decisions/ADR-0002-department-history.md) | 归属历史如何表达当前值 |
 | [ADR-0003](decisions/ADR-0003-background-jobs.md) | 持久化调度、执行代次与中断恢复 |
 | [ADR-0004](decisions/ADR-0004-local-login-email.md) | 成员目录与本地账户在登录邮箱管理上的职责边界 |
+| [ADR-0005](decisions/ADR-0005-usage-query-results.md) | 用量查询的整次提交与中断处理 |
+| [ADR-0006](decisions/ADR-0006-super-admin-reset.md) | 部署端重新设置超管的权限与凭据处理 |
+| [ADR-0007](decisions/ADR-0007-department-access.md) | 管理员按研发处只读，服务端限制操作与数据范围 |
+| [ADR-0008](decisions/ADR-0008-admin-transfer.md) | 管理员调处与账户撤权在同一事务生效 |
+| [ADR-0009](decisions/ADR-0009-usage-retention.md) | 长期保留用量查询及明细，按原查询 ID 从本地读取 |
+| [ADR-0010](decisions/ADR-0010-usage-by-date.md) | 原区间合计方案，已由 ADR-0011 替代 |
+| [ADR-0011](decisions/ADR-0011-usage-events.md) | 按用量事件保存历史，按授权成员和时间汇总 |
 
 影响多个模块且切换成本高的选择按[决策模板](decisions/template.md)记录。
 

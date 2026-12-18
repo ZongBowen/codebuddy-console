@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-18"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -24,33 +24,73 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 该接口无业务错误，不访问数据库或上游，也不提供 P7 接入诊断。其他方法如 POST 返回 405。页面只接受原请求直接返回的 `200` 和 `application/json`，允许带字符集参数。遇到重定向、超时、其他状态码或响应格式异常时提示重试，保留上次成功时间和请求 ID。服务启动检查另见[开发指南](../architecture/development.md#m0-01-本地启动)。
 
-## 接口目录
+### 账户接口
 
-以下业务端点均为设计草案，尚未开放。M0-04 新增的本地检查与目录中的方法和路径无重叠。
-
-浏览器同源访问 `/api/v1`。下表省略前缀，权限编号见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象。外部 UUID 仅供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
+[M1-02](../../specs/m1/tasks.md#m1-02-登录与停用) 在本地契约 `0.1.0` 中加入下列接口。此处及草案省略 `/api/v1` 前缀。请求和响应以[生成定义](openapi.yaml)为准。未启用[企业配置](../operations/configuration.md#部署输入)时返回 503。写请求携带同源 Origin、会话 Cookie 和 `X-CSRF-Token`，触发限流返回 429。所有响应禁止缓存。
 
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
-| 认证 | `GET /auth/csrf`、`POST /auth/login`、`POST /auth/activate`、`POST /auth/password-reset-requests`、`POST /auth/reset-password` | 认证前限流，重置申请统一提示联系超管，激活与设置新密码均需有效令牌 |
-| 本人 | `GET /me`、`POST /me/change-password`、`POST /auth/logout` | P1，资料返回能力与数据范围 |
-| 成员 | `GET /members`、`GET /members/{id}`、`POST /members/sync` | P3，手动同步返回任务 ID |
-| 账户 | `GET /accounts`、`POST /accounts`、`PATCH /accounts/{id}`、`POST /accounts/{id}/activation` | P4，创建必须指定有效成员、管理角色和登录邮箱，重发撤销旧链接 |
-| 研发处 | `GET /departments`、`POST /departments`、`PATCH /departments/{id}`、`POST /department-assignments` | P3，调处传成员 ID、各自版本、目标处 ID 或空值和原因 |
+| 认证 | `GET /auth/csrf`、`POST /auth/login`、`POST /auth/password-reset-requests` | 登录轮换会话和 CSRF。重置申请只校验本地会话和请求防护，统一提示联系超管 |
+| 链接 | `POST /auth/link`、`POST /auth/activate`、`POST /auth/reset-password` | 先提交 `purpose` 与 `token` 查看绑定邮箱，激活或重置只提交 `token` 和 `password`，成功后同时退出当前浏览器原登录会话 |
+| 本人 | `GET /me`、`POST /me/change-password`、`POST /auth/logout` | P1，改密提交 `currentPassword` 与 `password`。退出直接撤销本地会话，目录过期时也不触发同步 |
+| 成员 | `GET /members`、`POST /members/sync` | P3，`q` 匹配姓名或 UUID。仅超管可手动同步，等待完整发布后返回轮次 ID |
+| 账户 | `GET /accounts`、`POST /accounts`、`PATCH /accounts/{id}` | P4，按 `email` 检索。开通提交 `memberId`、`role`、`email`，成员 ID 只接受正整数，拒绝布尔值、浮点数及字符串。修改只提交其中一项操作，换绑用 `email`，改角色用 `role`，一般停用或恢复用 `action` 指定 `disable` 或 `restore`，调处撤权后须显式重新授权 |
+| 人工交付 | `POST /accounts/{id}/activation`、`POST /accounts/{id}/reset` | P4，提交核验时的 `email` 和 `version`。与账户当前值不符时返回 `409 ACCOUNT_CHANGED`，刷新列表后重新核验。成功后只返回一次链接，重发撤销旧链接 |
+
+列表的 `sort` 可选 `id` 或 `name`，`meta.total` 表示匹配总数，`meta.sampledAt` 表示本页所用完整目录的采样时间。账户行的 `version` 随换绑、角色和资格等变更递增。部署端初始化与恢复独立执行。
+
+### 研发处接口
+
+2026-12-18 按 [M1-03 变更](../../specs/m1/tasks.md#m1-03-变更管理员按研发处只读) 拆分 P3 读取与写入，见[接口参考](api-reference.md)。
+
+- `GET /me` 返回 `capabilities`、`scope` 和 `canManageDepartments`。超管为 `enterprise`，可维护组织。管理员为 `department`，返回本人所在处的 `departmentId` 与 `departmentName`，仅有 P1、P2、P3 读取。待分配管理员为 `none`，仅有 P1，调用业务接口返回 403。企业或无业务范围时处 ID 和名称为空。
+- `GET /members`、`GET /departments` 先按[当前可见研发处](../security/authorization.md#研发处范围检查)限定结果。管理员的 `meta.total` 与 `memberCount` 只统计本处，省略企业级 `meta.unassignedCount`。姓名或 UUID 未匹配本处时返回空列表。管理员指定其他处、不存在的处或待分配均返回相同的 404。包含归档筛选也只能查看本处。
+- 管理员调用 `POST /members/sync`、`POST /departments`、`PATCH /departments/{id}` 和 `POST /department-assignments` 均返回 403。拒绝请求不触发同步或变更组织。
+- 管理员离开原处后旧会话返回 401，旧链接失效。P4 账户列表中该行 `role` 为空、`status` 为 `disabled`。普通恢复不可用。超管向 `PATCH /accounts/{id}` 提交 `{"action":"grant_admin","version":3}` 重新授权，版本不符返回 `409 ACCOUNT_CHANGED`。成功后保留原邮箱和成员绑定，须重新交付激活链接。
+
+[M1-03](../../specs/m1/tasks.md#m1-03-研发处与调处) 在本地契约 `0.1.0` 接入以下 P3 接口。沿用[账户接口](#账户接口)的会话、来源、CSRF 和分页规则。请求体中的 ID 和版本只接受正整数，调出时目标传空值。
+
+| 方法与路径 | 请求及结果 |
+| --- | --- |
+| `GET /departments` | 默认显示未归档研发处，`includeArchived=true` 包含已归档项。每处返回 `memberCount`，仅超管响应中的 `meta.unassignedCount` 给出待分配人数。人数均按在册统计 |
+| `POST /departments` | 提交 `name`，去掉首尾空白后 1–80 个字符。成功返回 ID，规范名冲突返回 `409 DUPLICATE_DEPARTMENT` |
+| `PATCH /departments/{id}` | 提交 `name` 重命名，或单独提交 `{"action":"archive"}` 归档。仍有在册人员返回 `409 DEPARTMENT_OCCUPIED`。已归档的处不能修改或接收成员 |
+| `GET /members` | 新增 `version`、`departmentId` 和 `departmentName`。待分配时后两者为空。调处选人使用 `presentOnly=true`，超管可选 `departmentId` 或 `unassigned=true` 其一筛选。`isDepartmentAdmin` 仅供超管预览降权，管理员读取时为空 |
+| `POST /department-assignments` | 提交不重复的成员及预览版本、目标处和 1–500 字的原因。成功返回 `changedCount`，同处成员也校验版本，归属不变时不递增版本 |
+
+超管预览时，选中的管理员有原处且目标处与原处不同时会失去权限。页面随提交发送 `expectedDemotions`，无人降权时传空数组。服务端始终按事务内身份和原处判断，传入名单与实际不一致时拒绝整批。未传此可选字段时仍执行降权。例如一起调到 3 号研发处时仅成员 11 会失去角色，移出时显式传 `"departmentId": null`。
+
+```json
+{
+  "departmentId": 3,
+  "expectedDemotions": [11],
+  "members": [{"memberId": 11, "version": 1}, {"memberId": 12, "version": 4}],
+  "reason": "项目分工"
+}
+```
+
+版本冲突、降权名单变化或成员已离开时返回 `409 MEMBER_CHANGED`，`error.memberIds` 列出本批需要复核的成员。保留原选择和原因，刷新后由操作者重新核对。目标已归档返回 `409 DEPARTMENT_ARCHIVED`，跨企业或不存在的对象返回 404。整批均未写入。
+
+## 接口目录
+
+下表仍为设计草案。成员详情待后续里程碑，手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
+
+| 资源 | 方法与路径 | 使用约束 |
+| --- | --- | --- |
+| 成员 | `GET /members/{id}` | P3，只返回当前可见成员及授权字段。管理员不可读取调额历史或最近调额信息 |
 | 周期与用量 | `GET /quota-cycles`、`POST /usage/queries`、`GET /usage/queries/{id}`、`GET /usage/queries/{id}/members` | P2，状态与结果共用查询 ID，按当前身份重新限制范围 |
 | 研发处统计 | `GET /usage/queries/{id}/departments` | 具有企业范围的 P2 |
 | 调额 | `POST /quota-previews`、`GET /quota-previews/{id}`、`POST /quota-operations` | P5，预览限本人，确认需要 `Idempotency-Key` |
 | 复核 | `POST /quota-operations/{id}/reconcile`、`POST /quota-operations/{id}/resolve` | P5，前者只读核实，后者记录处置原因 |
-| 结果与日志 | `GET /quota-operations/{id}`、`GET /jobs`、`GET /jobs/{id}`、`GET /audit-logs` | P6，返回授权范围内的脱敏结果 |
+| 结果与日志 | `GET /quota-operations/{id}`、`GET /jobs`、`GET /jobs/{id}`、`GET /audit-logs` | P6，企业任务、逐人调额历史、调额批次与审计仅限超管。管理员通过 P2 查询可见用量进度 |
 | 接入 | `GET /integration`、`POST /integration/test` | P7，显示配置版本、能力和最近成功时间 |
 
 认证前后的会话要求见[身份认证](../security/authentication.md)。身份、权限与对象范围的检查顺序见[授权检查](../security/authorization.md)。
 
 | 请求 | 请求内容与返回语义 |
 | --- | --- |
-| 登录与账户 | 使用本地登录邮箱和密码登录。`GET /accounts` 可按登录邮箱筛选。创建和换绑时必须显式提交 `email`，按[本地规则](../product/workflows/accounts.md#开通与邮箱)校验，仅允许[首版管理角色](../product/roles-and-permissions.md#权限矩阵)。激活与重置按[人工交付](../product/workflows/accounts.md#初始化和人工交付)提交令牌和新密码，不能改写邮箱。响应过滤规则见[敏感数据](../security/authentication.md#敏感数据) |
 | 成员与研发处 | 成员列表按姓名或 UUID 筛选，目录不提供邮箱。调处允许空目标表示移出，冲突时返回需刷新的成员，见[调处与初始导入](../product/workflows/departments.md#调处与初始导入) |
-| 周期与用量 | 周期选择器返回已观测的有效周期。查询状态、覆盖范围、分组与成员列表使用同一查询 ID。明细中的用量缺失允许为空，保留原因 |
+| 周期与用量 | 周期选择器返回已观测的有效周期。查询状态、汇总、分组与成员列表使用同一查询 ID。只有 `complete` 可返回统计或明细，每条明细的用量必填。失败后只可发起新的完整查询 |
 | 额度与任务 | 预览按成员或研发处选人，展示逐人旧值和绝对目标值。确认返回操作 ID，由结果接口读取批次及成员结果。复核与人工结束的业务条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |
 | 接入与审计 | 连接测试返回脱敏诊断。任务和审计按时间、目标或请求 ID 检索。上游与本地请求 ID 分开保存 |
 
@@ -83,27 +123,30 @@ source_of_truth: "../product/roles-and-permissions.md"
 }
 ```
 
-新查询返回 `202` 和查询 ID。前端退避轮询 `GET /api/v1/usage/queries/81`，终态或离开页面时停止。命中完整缓存可直接返回 `200`。以下为[四人对账样例](../product/workflows/usage.md#四人对账样例)的部分结果。
+普通历史查询按[成员与事件时间](../product/workflows/usage.md#本地读取与刷新)在完整覆盖区间内汇总。命中本地明细返回 `200`、本次查询 ID 和采集时间范围。无需匹配旧查询的起止时间。按 ID 读取状态、汇总或成员明细时复核 P2，直接读原报表快照。
+
+当前周期和进行中区间每次提交都读上游。新建任务时返回 `202` 和新查询 ID。前端退避轮询 `GET /api/v1/usage/queries/81`，终态或离开页面时停止。下例为[四人对账样例](../product/workflows/usage.md#四人对账样例)中上游遗漏一人的查询状态。
 
 ```json
 {
   "data": {
-    "queryId": 81, "status": "partial", "obtainedCredits": "12.75",
-    "expectedCount": 4, "returnedCount": 3, "averageCredits": null,
-    "missingMemberIds": [13]
+    "queryId": 81, "status": "failed",
+    "reason": "上游未返回全部目标成员的用量，请重新查询。"
   },
-  "meta": {"observedAt": "2026-12-06T08:05:00+08:00"},
+  "meta": {},
   "requestId": "req-example-81"
 }
 ```
 
-`averageCredits` 为 `null` 时页面显示“—”。此例缺少成员 13，不能把该成员视为零用量。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
+查询 81 没有可读取的用量结果。选择“重新查询”或主动刷新时，以当前筛选条件再次提交 `POST /usage/queries`，请求体带 `"refresh": true`，绕过历史复用并取得新 ID。名单不变时重新读取全部四人，不提供按失败成员补查的接口。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
 
 ## 调额示例
 
 额度预览请求示例为 `{"memberIds":[11,12],"limitType":"limited","newLimit":5000,"reason":"项目周期调整"}`。确认使用 `POST /quota-operations`，请求体为 `{"previewId":42}`，用 `Idempotency-Key` 请求头传递本次操作的唯一幂等键，首次入队返回 `202` 和 `operationId`。服务端用企业、发起人和键定位重放，检查请求摘要。
 
 同一幂等键的请求匹配、重复确认及占用冲突按[预览和确认](../product/workflows/quota-adjustment.md#预览和确认)处理。客户端重试同一确认时保留原请求体和幂等键。
+
+任务[排队超时](../product/workflows/quota-adjustment.md#执行时限)后，结果接口返回 `status: "expired"`，所有目标均未发送。同键同请求仍返回原任务，不延长时限。继续调额需用新预览和新幂等键确认。
 
 ## 生成与切换
 

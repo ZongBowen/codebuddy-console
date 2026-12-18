@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-17"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -20,12 +20,13 @@ source_of_truth: "../architecture/system-overview.md"
 | 运行环境 | Linux、systemd、uv，内部 HTTPS 入口，单个 Uvicorn worker | [服务部署与发布](deployment.md#运行环境) |
 | 账户通知 | 首版无需 SMTP 配置，邮箱用作登录标识 | [初始化和人工交付](../product/workflows/accounts.md#初始化和人工交付) |
 | 数据目录 | `CODEBUDDY_DATA_DIR` 必填，指向版本目录外的本地持久化绝对路径。目录锁和 `console.sqlite3` 使用解析符号链接和 `..` 后的同一实际目录。首次升级可创建目录 | 迁移进程和服务进程使用同一环境变量 |
-| 备份位置 | 备份另存，凭据独立管理 | 运维配置，路径依环境指定 |
-| 数据保留期限 | 由企业确认后配置 | [保留期限](../data/retention.md#保留期限) |
+| 数据保留期限 | 业务历史长期保留，会话和链接过期满 7 天后清理 | [保留期限](../data/retention.md#保留期限) |
 
 [M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
 
-[M1-01 初始化命令](deployment.md#首次部署)复用企业联调的[配置读取逻辑](../../apps/server/scripts/enterprise.py)。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[账户设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
+[M1-01 初始化命令](deployment.md#首次部署)复用企业联调的[配置读取逻辑](../../apps/server/app/integrations/codebuddy/enterprise.py)。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[账户设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
+
+M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。未提供时仅开放服务状态，账户入口返回 503。启用时还须设置 `CODEBUDDY_PUBLIC_ORIGIN`，值为浏览器实际访问的 HTTPS 来源，含非默认端口，省略路径。启动和部署端交付使用同一规则规范化来源，转换主机名并省略默认端口，拒绝空端口、非数字及超出 1–65535 范围的端口。签发链接和验证 Origin 均使用规范化结果。只有在 localhost 和 127.0.0.1 开发时允许 HTTP，Cookie 仍使用 Secure。入口代理须保留 Origin，只信任已配置代理转发的客户端地址，访问日志排除查询串、请求体、Cookie 和令牌。
 
 ## 运行参数
 
@@ -34,16 +35,18 @@ source_of_truth: "../architecture/system-overview.md"
 | 成员全量同步间隔 | 5 分钟 | 执行器计划，根据全量同步耗时调整 |
 | 成员资格有效期 | 15 分钟 | 认证配置，超过期限先[合并同步](../security/authentication.md#登录与会话) |
 | 激活与重置链接有效期 | 24 小时 | 账户配置，实际消费见[激活与重置](../security/authentication.md#激活与重置) |
-| 会话空闲和绝对期限 | 待确认 | 认证配置，M1 由后端维护者确认 |
-| 完整查询缓存复用时长 | 5 分钟 | 查询配置，仅影响[结果复用](../product/workflows/usage.md#查询与完整性) |
+| 会话空闲和绝对期限 | 空闲 30 分钟、最长 12 小时，匿名 15 分钟 | [认证实现](../../apps/server/app/accounts/auth.py)的模拟验证值，部署前复核 |
+| 认证限流 | 每分钟每个规范化邮箱 8 次登录，每来源 90 次写入与 CSRF 请求合计 | 单实例内存计数，重启清空。部署前结合代理和使用人数复核 |
+| 用量查询 | 当前周期和进行中区间每次查询直接读上游，历史区间按本地事件汇总，覆盖不足时整次读取明细 | [本地读取与刷新](../product/workflows/usage.md#本地读取与刷新)，无用量缓存时长参数 |
 | 调额预览有效期 | 10 分钟 | 调额配置，适用于[首次确认](../product/workflows/quota-adjustment.md#预览和确认) |
+| 调额任务排队时限 | 10 分钟（已确认） | 从首次确认入队起独立计时，仅约束[尚未开始的任务](../product/workflows/quota-adjustment.md#执行时限) |
 | 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |
 | 回查观察窗口、退避和最大尝试次数 | 待联调 | 接入维护者依据 C4、C5 在 M3 确认 |
 | 写锁等待和任务并发 | M0-01 每个 SQLite 连接忙等待上限为 5 秒，任务并发待测 | 后端与运维依据 M2 负载结果确认 |
 
 ## 接入配置变更
 
-记录新配置版本。更换受控配置并重载服务后，先通过只读检查核对企业和能力，再完整同步。使旧版本的预览和缓存失效。核对[执行中的批次](../product/workflows/quota-adjustment.md#批次执行)和[上游适配差异](../contracts/codebuddy-integration.md#企业联调记录)后再开放写入。故障处理见[恢复手册](incident-runbook.md)。
+记录新配置版本。更换受控配置并重载服务后，先通过只读检查核对企业和能力，再完整同步。使旧版本的预览和当前额度缓存失效。已保存的同企业历史用量按日期查找。核对[执行中的批次](../product/workflows/quota-adjustment.md#批次执行)和[上游适配差异](../contracts/codebuddy-integration.md#企业联调记录)后再开放写入。故障处理见[恢复手册](incident-runbook.md)。
 
 ---
 

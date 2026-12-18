@@ -2,7 +2,7 @@
 title: ADR-0004 登录邮箱由本地账户独立管理
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-17"
 source_of_truth: "../../product/workflows/accounts.md"
 ---
 
@@ -26,7 +26,7 @@ source_of_truth: "../../product/workflows/accounts.md"
 
 首版仅由本地账户管理登录邮箱。成员目录按企业和成员 UUID 确认身份与资格，仍可根据资格变化撤销访问权。[C1 适配器](../../contracts/codebuddy-integration.md#c1-成员读取与本地验证)始终忽略上游 `email`，即使收到该字段也不保存、不预填、不触发邮箱复核或换绑。
 
-首位超管的登录邮箱由获授权的部署人员在[首次初始化](../../product/workflows/accounts.md#初始化和人工交付)时核验并录入。后续开通和换绑仅允许具备 [P4](../../product/roles-and-permissions.md#权限矩阵) 的超级管理员操作。校验、唯一性和换绑规则见[开通与邮箱](../../product/workflows/accounts.md#开通与邮箱)。
+首位超管的登录邮箱由获授权的部署人员在[首次初始化](../../product/workflows/accounts.md#初始化和人工交付)时核验并录入。原决定要求后续开通和换绑仅允许具备 [P4](../../product/roles-and-permissions.md#权限矩阵) 的超级管理员操作。部署端重新设置超管的例外见 [ADR-0006](ADR-0006-super-admin-reset.md)。校验、唯一性和换绑规则见[开通与邮箱](../../product/workflows/accounts.md#开通与邮箱)。
 
 ## 理由
 
@@ -42,7 +42,7 @@ source_of_truth: "../../product/workflows/accounts.md"
 
 ## 替代关系
 
-无。
+自 M1-02 变更起，[ADR-0006](ADR-0006-super-admin-reset.md) 仅替代部署端重新设置超管时的邮箱设置权限约定。
 
 ---
 

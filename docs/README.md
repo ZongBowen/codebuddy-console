@@ -2,13 +2,13 @@
 title: CodeBuddy 内部控制台文档
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-17"
 source_of_truth: "req-original.md"
 ---
 
 # CodeBuddy 内部控制台文档
 
-首版供超级管理员和少数管理员使用。管理员按研发处核对全员用量，超级管理员在确认影响范围后调整成员限额。成员无需开通登录账户即可参与统计。[原始需求](req-original.md)保留原文。
+首版供超级管理员和少数管理员使用。超级管理员维护组织、核对全员用量并调整成员限额。管理员只能查看[本人所在研发处的数据](product/roles-and-permissions.md#管理员数据范围)。成员无需开通登录账户即可参与统计。[原始需求](req-original.md)保留原文。
 
 项目采用规格驱动开发（SDD）。`docs/` 维护跨版本的业务规则、技术约束和验证记录，[规格索引](../specs/README.md)按里程碑和变更组织交付内容。各文档的评审状态见文件开头的 `status` 字段。
 
@@ -16,7 +16,7 @@ source_of_truth: "req-original.md"
 - 首次开发从 [M0 规格](../specs/m0/spec.md)了解通过条件，按[技术设计](../specs/m0/design.md)和[任务清单](../specs/m0/tasks.md)实施。使用 Codex 时遵循[仓库开发指引](../AGENTS.md)。
 - [开发指南](architecture/development.md#依赖管理)记录工具链和 TypeScript 兼容方案，[部署说明](operations/deployment.md)记录 Linux、systemd 与 uv 的职责。
 - [C1–C4 只读联调](contracts/codebuddy-integration.md#e1-只读联调)已记录 E1 的实测差异和缺口。C4 写后复验与 C5 写入待 M3。
-- [A01–A20 验收清单](quality/acceptance.md)均待验证。确认已发布行为时同时查阅[版本记录](product/scope.md#版本记录)。
+- [A01–A20 验收清单](quality/acceptance.md)中 A19 已延期，其余待验证。确认已发布行为时同时查阅[版本记录](product/scope.md#版本记录)。
 
 ## 按任务查找
 
@@ -28,18 +28,18 @@ source_of_truth: "req-original.md"
 | 调处后如何看历史用量和看板 | [研发处与调处](product/workflows/departments.md) → [时间和人员范围](product/workflows/usage.md#时间和人员范围) → [四人对账样例](product/workflows/usage.md#四人对账样例) |
 | 超时或重启后能否再次调额 | [额度调整](product/workflows/quota-adjustment.md) → [后台任务](architecture/runtime-flows.md) → [故障处置](operations/incident-runbook.md) |
 | 腾讯接口如何翻页，页面需要哪些字段 | [上游接入](contracts/codebuddy-integration.md) → [控制台接口](contracts/api-guidelines.md) → [页面与交互](product/pages.md) |
-| 如何升级或从备份恢复 | [部署与发布](operations/deployment.md) → [备份与恢复](operations/backup-restore.md) → [A18–A20](quality/acceptance.md#r6) |
+| 如何升级和处置故障 | [部署与发布](operations/deployment.md) → [故障处置](operations/incident-runbook.md) → [A18、A20](quality/acceptance.md#r6) |
 
 ## 分册索引
 
 | 类别 | 维护内容与入口 |
 | --- | --- |
 | 产品 | [范围和需求](product/scope.md#范围和需求)、[交付计划](product/scope.md#交付计划)、[权限矩阵](product/roles-and-permissions.md)、[页面与交互](product/pages.md)。业务流程分别维护[账户与成员同步](product/workflows/accounts.md)、[研发处与调处](product/workflows/departments.md)、[用量与看板](product/workflows/usage.md)、[额度调整](product/workflows/quota-adjustment.md) |
-| 架构 | [系统架构](architecture/system-overview.md)、[后台任务](architecture/runtime-flows.md)、[开发指南](architecture/development.md)、[决策模板](architecture/decisions/template.md)。架构决策涵盖[单机架构](architecture/decisions/ADR-0001-fastapi-sqlite.md)、[归属历史](architecture/decisions/ADR-0002-department-history.md)、[后台执行器](architecture/decisions/ADR-0003-background-jobs.md)、[本地登录邮箱](architecture/decisions/ADR-0004-local-login-email.md) |
+| 架构 | [系统架构](architecture/system-overview.md)、[后台任务](architecture/runtime-flows.md)、[开发指南](architecture/development.md)、[决策模板](architecture/decisions/template.md)。架构决策涵盖[单机架构](architecture/decisions/ADR-0001-fastapi-sqlite.md)、[归属历史](architecture/decisions/ADR-0002-department-history.md)、[后台执行器](architecture/decisions/ADR-0003-background-jobs.md)、[本地登录邮箱](architecture/decisions/ADR-0004-local-login-email.md)、[用量查询整次提交](architecture/decisions/ADR-0005-usage-query-results.md)、[部署端重新设置超管](architecture/decisions/ADR-0006-super-admin-reset.md)、[管理员按处访问](architecture/decisions/ADR-0007-department-access.md)、[调处撤权](architecture/decisions/ADR-0008-admin-transfer.md)、[用量记录长期保留](architecture/decisions/ADR-0009-usage-retention.md)、[原区间合计方案](architecture/decisions/ADR-0010-usage-by-date.md)、[按事件保存历史用量](architecture/decisions/ADR-0011-usage-events.md) |
 | 契约 | [控制台接口](contracts/api-guidelines.md)区分已实现端点与草案。[OpenAPI 定义](contracts/openapi.yaml)和[接口参考](contracts/api-reference.md)从实际路由生成。[上游接入](contracts/codebuddy-integration.md)维护外部定义、映射和企业差异 |
 | 数据 | [领域模型](data/domain-model.md)说明对象关系，[持久化约束](data/schema.md)说明表、索引和事务，[保留策略](data/retention.md)集中记录清理条件和期限 |
 | 安全 | [身份认证](security/authentication.md)维护令牌和会话，[服务端授权](security/authorization.md)引用 P 编号落实对象范围和任务检查 |
-| 运维 | [部署与发布](operations/deployment.md)、[配置与来源](operations/configuration.md)、[备份与恢复](operations/backup-restore.md)、[故障处置手册](operations/incident-runbook.md) |
+| 运维 | [部署与发布](operations/deployment.md)、[配置与来源](operations/configuration.md)、[备份与恢复长期规划](operations/backup-restore.md)、[故障处置手册](operations/incident-runbook.md) |
 | 质量 | [测试策略](quality/test-strategy.md)维护分层和夹具，[验收清单](quality/acceptance.md)维护场景、通过条件和验证记录 |
 
 ## 维护约定

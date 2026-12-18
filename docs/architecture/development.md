@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-16"
+last_reviewed: "2026-12-18"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)和 [M1-01 初始化与开通](#m1-01-初始化与开通)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)和 [M1-03 研发处与调处](#m1-03-研发处与调处)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-当前 `alembic current --check-heads` 应显示 `0004 (head)`。从 M0 或 M1-01 原型升级前先备份，核对[迁移与回退限制](../data/schema.md#m1-01-账户表)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前 `alembic current --check-heads` 应显示 `0007 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)和[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0004`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0007`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -172,7 +172,35 @@ uv run --locked pytest -q tests/test_accounts.py tests/test_account_migration.py
 uv run --locked pytest -q tests/test_directory.py tests/test_directory_migration.py tests/test_check_codebuddy.py
 ```
 
-[部署命令](../../apps/server/scripts/bootstrap_admin.py)在终端隐藏输入成员 UUID 和登录邮箱，再完整同步并创建待激活账户。实际使用见[首次部署](../operations/deployment.md#首次部署)。[账户服务](../../apps/server/app/accounts/service.py)的 `bootstrap` 与 `open_account` 都要求显式传入 `email`，后者复核 P4。测试用夹具模拟已激活的操作者。登录与会话接入前，不开放账户 HTTP 路由。
+[部署命令](../../apps/server/scripts/bootstrap_admin.py)在终端隐藏输入成员 UUID 和登录邮箱，再完整同步并创建待激活账户。实际使用见[首次部署](../operations/deployment.md#首次部署)。[账户服务](../../apps/server/app/accounts/service.py)的 `bootstrap` 与 `open_account` 都要求显式传入 `email`，后者复核 P4。该阶段的测试用夹具模拟已激活的操作者。
+
+### M1-02 登录与停用
+
+在 `apps/server` 按锁文件安装依赖后运行以下检查。测试只使用临时库和模拟企业。部署端实际参数与授权范围见[交付与恢复](../operations/deployment.md#部署端交付与恢复)。
+
+```bash
+uv run --locked python -m scripts.deliver_admin --help
+uv run --locked pytest -q tests/test_auth.py tests/test_accounts.py tests/test_account_migration.py tests/test_web.py
+```
+
+从仓库根目录按 [M0-04](#m0-04-契约和前端构建) 安装依赖并更新契约后，执行以下命令。浏览器用例临时生成登录密码，[测试服务](../../apps/server/scripts/serve_test.py)绑定随机回环端口，模拟首次手动同步中断、再次同步确认离开。登录页位于 `/login`，服务状态页仍位于 `/`。
+
+```bash
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e
+```
+
+### M1-03 研发处与调处
+
+从仓库根目录按 [M0-04](#m0-04-契约和前端构建) 安装依赖。下列测试使用虚构成员、模拟上游和临时库。
+
+```bash
+uv run --directory apps/server --locked pytest -q tests/test_departments.py tests/test_department_migration.py
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e departments.spec.ts
+```
+
+[接口测试](../../apps/server/tests/test_departments.py)验证管理员仅能读取本人所在处，拒绝写入时不触发同步。并发用例在两名超管各自取得 SQLite 连接后放行写入。[浏览器测试](../../apps/web/e2e/departments.spec.ts)验证超管选人、冲突和刷新复核、降权预览、管理员只读、撤权后退出与重新授权。Playwright 为账户与研发处分别启动单实例服务，隔离数据和请求限流。核对旧库升级与快照恢复见[迁移测试](../../apps/server/tests/test_department_migration.py)。
 
 ### 后端检查与构建
 
@@ -219,8 +247,8 @@ uv sync --locked --no-dev
 | 业务行为或权限 | 对应产品规则、实现与相关 A 编号 | 允许和拒绝路径，后台任务与前端反馈 |
 | 本地接口 | 路由、模型、生成契约、调用方和示例 | 对上个发布版比较删除端点、必填项、类型及枚举变化，重新生成后检查工作区差异 |
 | 上游接口 | 适配器、脱敏样例、接入记录和受影响的业务流程 | 模拟旧版与新版响应，复核相关 C 编号 |
-| 表结构或数据规则 | 模型、迁移、约束说明及恢复步骤 | 空库建表、旧库升级、约束和索引检查、备份恢复 |
-| 发布和配置 | 部署说明、配置说明、故障处理和版本记录 | 从可用备份恢复，验证角色、任务与远端观测 |
+| 表结构或数据规则 | 模型、迁移、约束说明及升级步骤 | 空库建表、旧库升级、约束和索引检查 |
+| 发布和配置 | 部署说明、配置说明、故障处理和版本记录 | 验证升级异常停写、角色、任务与远端观测 |
 
 ## 变更示例
 

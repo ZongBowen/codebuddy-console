@@ -2,7 +2,7 @@
 title: ADR-0001 FastAPI、SQLite 与单机部署
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-17"
 source_of_truth: "../../product/scope.md"
 ---
 
@@ -11,6 +11,8 @@ source_of_truth: "../../product/scope.md"
 ## 背景
 
 首版服务一个企业，需要同源网页、API、后台任务和可演练的升级回退。参见[R6](../../product/scope.md#范围和需求)。
+
+2026-12-17 [R6 调整](../../product/scope.md#范围和需求)将数据库备份及还原演练移出首版，以下相关内容仅适用于长期规划。单机架构决定不变。
 
 ## 候选方案
 

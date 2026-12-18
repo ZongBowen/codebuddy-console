@@ -8,3 +8,197 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+.console {
+  @apply text-sm text-slate-800;
+  h1 {
+    @apply text-2xl font-semibold tracking-tight text-slate-950;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  a,
+  button.plain {
+    @apply text-brand hover:underline;
+  }
+  small {
+    @apply block mt-1 text-xs text-slate-500 break-all;
+  }
+  svg {
+    @apply size-4 shrink-0;
+  }
+  .brand {
+    @apply flex gap-2 items-center font-semibold text-lg tracking-tight text-slate-950;
+  }
+  .brand svg {
+    @apply rounded-lg bg-brand size-8 p-1 text-white;
+  }
+  .brand span {
+    @apply text-sm font-normal text-slate-500 border-l pl-3 ml-1 border-slate-200;
+  }
+  .gateway {
+    @apply flex flex-col items-center justify-center gap-6 min-h-screen p-5;
+    background: radial-gradient(ellipse at top, #e1ebff, transparent 65%);
+  }
+  .gateway section {
+    @apply max-w-md w-full sm:p-10 shadow-lg shadow-slate-200/70;
+  }
+  .gateway h1 {
+    @apply mt-9 mb-4;
+  }
+  .panel,
+  dialog {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-sm p-6;
+  }
+  dialog {
+    @apply m-auto max-w-md w-[calc(100%-2rem)] text-inherit;
+  }
+  dialog::backdrop {
+    @apply bg-slate-900/35;
+  }
+  p {
+    @apply mt-3 leading-6 text-slate-600 break-words;
+  }
+  form {
+    @apply grid gap-4 mt-5;
+  }
+  label {
+    @apply grid gap-2 font-medium;
+  }
+  input,
+  textarea,
+  select {
+    @apply border border-slate-300 rounded-lg px-3 py-2.5 min-w-0 w-full font-normal bg-white;
+  }
+  textarea {
+    @apply my-3 h-24 break-all font-mono bg-slate-50;
+  }
+  input:read-only {
+    @apply bg-slate-50 text-slate-600;
+  }
+  button {
+    @apply cursor-pointer inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg font-medium text-slate-700 border bg-white border-slate-200 hover:border-blue-300 hover:text-brand disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+  button.primary {
+    @apply bg-brand hover:bg-blue-800 text-white py-2.5 border-transparent;
+  }
+  button.plain {
+    @apply border-transparent;
+  }
+  button.danger {
+    @apply text-red-700 hover:bg-red-50 border-red-200;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+  header,
+  .toolbar,
+  .actions,
+  .filter,
+  footer {
+    @apply flex flex-wrap gap-3 items-center;
+  }
+  .toolbar {
+    @apply justify-between;
+  }
+  header {
+    @apply border-b border-slate-200 px-5 py-3 bg-white gap-5 text-slate-500;
+  }
+  .layout {
+    @apply md:grid md:grid-cols-[13rem_minmax(0,1fr)] min-h-[calc(100vh-64px)];
+  }
+  nav {
+    @apply flex md:flex-col flex-wrap items-start bg-white gap-1 p-3 md:py-6 border-r border-slate-200;
+  }
+  nav button {
+    @apply md:w-full border-0 justify-start px-3 py-3 hover:bg-slate-50;
+  }
+  nav button[aria-current] {
+    @apply bg-blue-50 text-brand;
+  }
+  .who {
+    @apply hidden md:block mt-auto p-3;
+  }
+  .work {
+    @apply p-4 lg:p-8 w-full max-w-screen-2xl mx-auto;
+  }
+  .work .panel {
+    @apply mt-5;
+  }
+  .directory {
+    @apply p-0 overflow-hidden;
+  }
+  .directory .filter,
+  footer {
+    @apply px-5 py-4 m-0;
+  }
+  .filter input {
+    @apply max-w-sm py-2;
+  }
+  .filter span {
+    @apply text-slate-500 ml-auto;
+  }
+  table {
+    @apply text-left w-full;
+  }
+  th,
+  td {
+    @apply border-b border-slate-100 px-5 py-3 whitespace-nowrap;
+  }
+  th {
+    @apply text-slate-500 font-medium bg-slate-50;
+  }
+  tr:hover {
+    @apply bg-blue-50/40;
+  }
+  td button {
+    @apply text-brand border-transparent bg-transparent px-1 hover:border-transparent hover:underline;
+  }
+  td small {
+    @apply font-mono;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-slate-100 text-slate-600;
+  }
+  .badge.active,
+  .info {
+    @apply bg-emerald-50 text-emerald-800;
+  }
+  .badge.pending_activation {
+    @apply bg-amber-50 text-amber-800;
+  }
+  footer {
+    @apply justify-end text-slate-500;
+  }
+  .directory > p {
+    @apply mx-5;
+  }
+  .info,
+  .warning {
+    @apply px-3 py-2 rounded-lg;
+  }
+  .warning {
+    @apply flex gap-2 bg-red-50 text-red-800;
+  }
+  .warning svg {
+    @apply mt-1;
+  }
+}
+
+.console {
+  .work .groups {
+    @apply p-3 grid gap-1;
+  }
+  .groups button:not(.primary) {
+    @apply border-transparent justify-between min-w-0 py-2.5 hover:bg-slate-50;
+  }
+  .groups button[aria-pressed="true"] {
+    @apply bg-blue-50 text-brand;
+  }
+  .groups .primary {
+    @apply mb-2;
+  }
+  input[type="checkbox"] {
+    @apply cursor-pointer size-4 align-middle accent-brand;
+  }
+}

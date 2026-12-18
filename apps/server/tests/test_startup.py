@@ -11,7 +11,7 @@ from alembic.util import CommandError
 from pydantic import ValidationError
 from sqlalchemy import inspect
 
-from app.core.config import load_settings
+from app.core.config import load_settings, public_origin
 from app.core.database import ALEMBIC_INI, open_database
 from app.main import app
 
@@ -150,3 +150,38 @@ async def test_wal_requires_explicit_migration(migrated_dir: Path) -> None:
     command.upgrade(Config(ALEMBIC_INI), "head")
     async with app.router.lifespan_context(app) as state:
         assert state is not None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("https://CONSOLE.example.com:443/", "https://console.example.com"),
+        ("https://CONSOLE.example.com:08443", "https://console.example.com:8443"),
+        ("http://LOCALHOST:80", "http://localhost"),
+        ("https://[2001:0db8::1]:443", "https://[2001:db8::1]"),
+        ("https://例子.测试", "https://xn--fsqu00a.xn--0zwm56d"),
+    ],
+)
+def test_public_origin_matches_browser(value: str, expected: str) -> None:
+    assert public_origin(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://example.com:bad",
+        "https://example.com:65536",
+        "https://example.com:",
+        "https://example.com:0",
+        "https://example.com:443/path",
+        "https://example.com?x",
+        "https://example.com#fragment",
+        "https://name@example.com",
+        "http://example.com",
+        "https://host\\other",
+        "https://example.com/path/..",
+    ],
+)
+def test_public_origin_rejects_invalid_deployment(value: str) -> None:
+    with pytest.raises(ValueError):
+        public_origin(value)

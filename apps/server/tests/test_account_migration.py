@@ -211,3 +211,38 @@ def test_interrupted_rebuild_restores_prototype(data_dir: Path) -> None:
         )
     command.upgrade(config, "head")
     assert account_snapshot(path) == before
+
+
+def test_sessions_upgrade_and_enterprise_constraints(data_dir: Path, tmp_path: Path) -> None:
+    config = Config(ALEMBIC_INI)
+    path = seed_prototype(data_dir)
+    command.upgrade(config, "0004")
+    before = account_snapshot(path)
+    command.upgrade(config, "0005")
+    assert account_snapshot(path) == before
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA foreign_keys = ON")
+        for table in ("sessions", "account_tokens", "account_events"):
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+        insert = """INSERT INTO sessions
+            (digest,enterprise_id,account_id,session_version,idle_until,expires_at)
+            VALUES ('digest',?,7,4,'a','b')"""
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            db.execute(insert, ("other",))
+        db.execute(insert, ("demo",))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            db.execute(insert, ("demo",))
+        db.execute("""INSERT INTO account_tokens
+            (digest,enterprise_id,account_id,session_version,normalized_email,purpose,expires_at)
+            VALUES ('digest','demo',7,4,'owner@example.com','reset','b')""")
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute("UPDATE account_tokens SET revoked_at='a',consumed_at='a'")
+        db.execute("""INSERT INTO account_events
+            (enterprise_id,account_id,actor_id,run_id,kind,recorded_at)
+            VALUES ('demo',7,7,1,'issue_reset','a')""")
+        db.commit()
+        with closing(sqlite3.connect(tmp_path / "copy")) as copy:
+            db.backup(copy)
+            for table in ("sessions", "account_tokens", "account_events"):
+                assert copy.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (1,)
+    assert account_snapshot(tmp_path / "copy") == before

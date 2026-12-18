@@ -1,3 +1,4 @@
+import { Console } from "./console";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -104,9 +105,17 @@ function App() {
             <dd className="font-mono break-all">{last?.requestId ?? "—"}</dd>
           </dl>
         </section>
+        <a
+          className="mt-6 inline-block text-sm text-brand hover:underline"
+          href="/login"
+        >
+          登录控制台 →
+        </a>
       </main>
     </>
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  location.pathname === "/login" ? <Console /> : <App />,
+);

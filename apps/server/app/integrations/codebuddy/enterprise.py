@@ -1,4 +1,4 @@
-"""部署端命令共用的受控企业配置和只读客户端。"""
+"""服务和部署端命令共用的受控企业配置和只读客户端。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

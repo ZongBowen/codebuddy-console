@@ -46,7 +46,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 - `GET /me` 返回 `capabilities`、`scope` 和 `canManageDepartments`。超管为 `enterprise`，可维护组织。管理员为 `department`，返回本人所在处的 `departmentId` 与 `departmentName`，仅有 P1、P2、P3 读取。待分配管理员为 `none`，仅有 P1，调用业务接口返回 403。企业或无业务范围时处 ID 和名称为空。
 - `GET /members`、`GET /departments` 先按[当前可见研发处](../security/authorization.md#研发处范围检查)限定结果。管理员的 `meta.total` 与 `memberCount` 只统计本处，省略企业级 `meta.unassignedCount`。姓名或 UUID 未匹配本处时返回空列表。管理员指定其他处、不存在的处或待分配均返回相同的 404。包含归档筛选也只能查看本处。
 - 管理员调用 `POST /members/sync`、`POST /departments`、`PATCH /departments/{id}` 和 `POST /department-assignments` 均返回 403。拒绝请求不触发同步或变更组织。
-- 管理员离开原处后旧会话返回 401，旧链接失效。P4 账户列表中该行 `role` 为空、`status` 为 `disabled`。普通恢复不可用。超管向 `PATCH /accounts/{id}` 提交 `{"action":"grant_admin","version":3}` 重新授权，版本不符返回 `409 ACCOUNT_CHANGED`。成功后保留原邮箱和成员绑定，须重新交付激活链接。
+- 管理员离开原处后旧会话返回 401，旧链接失效。P4 账户列表中该行 `role` 为空、`status` 为 `disabled`。普通恢复不可用。超管核对 `GET /accounts` 返回的当前归属 `departmentId`、`departmentName`，向 `PATCH /accounts/{id}` 提交 `{"action":"grant_admin","version":3,"memberVersion":5}` 重新授权。账户版本和成员版本均必填，任一变化返回 `409 ACCOUNT_CHANGED`，须刷新后重新核验。成功后保留原邮箱和成员绑定，须重新交付激活链接。
 
 [M1-03](../../specs/m1/tasks.md#m1-03-研发处与调处) 在本地契约 `0.1.0` 接入以下 P3 接口。沿用[账户接口](#账户接口)的会话、来源、CSRF 和分页规则。请求体中的 ID 和版本只接受正整数，调出时目标传空值。
 

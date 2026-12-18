@@ -16,8 +16,1947 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+  /api/v1/auth/csrf:
+    get:
+      summary: 建立匿名会话或获取当前 CSRF 令牌
+      operationId: prepare_api_v1_auth_csrf_get
+      parameters:
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_SessionInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/login:
+    post:
+      summary: 登录并轮换会话
+      operationId: login_api_v1_auth_login_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_SessionInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/password-reset-requests:
+    post:
+      summary: 查看人工重置方式
+      description: 统一反馈，不查找邮箱，不签发链接。
+      operationId: request_reset_api_v1_auth_password_reset_requests_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/link:
+    post:
+      summary: 验证用途并查看绑定邮箱
+      operationId: preview_api_v1_auth_link_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preview'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Email_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/activate:
+    post:
+      summary: 消费激活链接并设置密码
+      operationId: activate_api_v1_auth_activate_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPassword'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/reset-password:
+    post:
+      summary: 消费重置链接并设置密码
+      operationId: reset_api_v1_auth_reset_password_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPassword'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/me:
+    get:
+      summary: 查看本人资料与能力
+      description: P1。返回企业、本处或无业务范围及组织写权限。未分配的管理员仅有 P1。
+      operationId: me_api_v1_me_get
+      parameters:
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Profile_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/me/change-password:
+    post:
+      summary: 修改本人密码并撤销全部会话
+      operationId: change_password_api_v1_me_change_password_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePassword'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/auth/logout:
+    post:
+      summary: 退出当前会话
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/members:
+    get:
+      summary: 按姓名或 UUID 查找企业成员
+      description: P3 读取。管理员仅可查本处，越界返回 404。仅超管返回调处预览所需的管理员标记。
+      operationId: members_api_v1_members_get
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - id
+          - name
+          type: string
+          default: id
+          title: Sort
+      - name: presentOnly
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Presentonly
+      - name: departmentId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Departmentid
+      - name: unassigned
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Unassigned
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+          default: ''
+          title: Q
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReply_MemberInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/members/sync:
+    post:
+      summary: 手动同步成员目录
+      description: P3 写入。仅超管可手动同步，等待完整发布后返回同步轮次 ID。
+      operationId: sync_api_v1_members_sync_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Identity_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/accounts:
+    get:
+      summary: 按登录邮箱查询管理账户
+      description: P4。按邮箱检索。返回账户版本、成员版本和当前归属，供重新授权时核对。
+      operationId: accounts_api_v1_accounts_get
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - id
+          - name
+          type: string
+          default: id
+          title: Sort
+      - name: email
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 320
+          default: ''
+          title: Email
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReply_AccountInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+    post:
+      summary: 为有效企业成员开通管理账户
+      description: P4。需要手填登录邮箱，成功后另行交付激活链接。
+      operationId: create_api_v1_accounts_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAccount'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Identity_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/accounts/{id}:
+    patch:
+      summary: 换绑邮箱、变更角色、停用、恢复或重新授权
+      description: P4。调处撤权后提交 grant_admin、version 和 memberVersion 重新授权，须重新激活。
+      operationId: modify_api_v1_accounts__id__patch
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/Email'
+              - $ref: '#/components/schemas/ChangeRole'
+              - $ref: '#/components/schemas/ChangeState'
+              - $ref: '#/components/schemas/GrantAdmin'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Notice_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+  /api/v1/accounts/{id}/activation:
+    post:
+      summary: 交付一次性激活链接
+      description: P4。仅待激活账户可用，重发会撤销之前的链接。
+      operationId: activation_api_v1_accounts__id__activation_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryCheck'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Delivery_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+  /api/v1/accounts/{id}/reset:
+    post:
+      summary: 交付一次性重置链接
+      description: P4。仅已激活账户可用，重发会撤销之前的链接。
+      operationId: reset_link_api_v1_accounts__id__reset_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryCheck'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Delivery_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+  /api/v1/departments:
+    get:
+      summary: 查看研发处和在册人数
+      description: P3 读取。管理员仅见本人所在处和本处人数。仅超管返回 meta.unassignedCount。
+      operationId: departments_api_v1_departments_get
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - id
+          - name
+          type: string
+          default: id
+          title: Sort
+      - name: includeArchived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Includearchived
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentList'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+    post:
+      summary: 创建研发处
+      description: 仅超管可执行 P3 写入。名称规范化后在本企业内唯一，包括已归档的研发处。
+      operationId: create_api_v1_departments_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentName'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Identity_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/departments/{id}:
+    patch:
+      summary: 重命名或归档研发处
+      description: 仅超管可执行 P3 写入。提交 name 或 action=archive。有在册成员时不能归档。
+      operationId: modify_api_v1_departments__id__patch
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/DepartmentName'
+              - $ref: '#/components/schemas/Archive'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Identity_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/department-assignments:
+    post:
+      summary: 批量分配、调处或移出成员
+      description: 仅超管。目标为空表示移出。管理员离开原处即降权。版本或降权名单冲突整批回滚。
+      operationId: assign_api_v1_department_assignments_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transfer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_Changes_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
 components:
   schemas:
+    AccountInfo:
+      properties:
+        id:
+          type: integer
+          title: Id
+        version:
+          type: integer
+          title: Version
+        memberId:
+          type: integer
+          title: Memberid
+        name:
+          type: string
+          title: Name
+        userId:
+          type: string
+          title: Userid
+        email:
+          type: string
+          title: Email
+        status:
+          type: string
+          enum:
+          - active
+          - pending_activation
+          - disabled
+          title: Status
+        eligible:
+          type: boolean
+          title: Eligible
+        role:
+          anyOf:
+          - type: string
+            enum:
+            - admin
+            - super_admin
+          - type: 'null'
+          title: Role
+        memberVersion:
+          type: integer
+          title: Memberversion
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - version
+      - memberId
+      - name
+      - userId
+      - email
+      - status
+      - eligible
+      - role
+      - memberVersion
+      - departmentId
+      - departmentName
+      title: AccountInfo
+    Archive:
+      properties:
+        action:
+          type: string
+          const: archive
+          title: Action
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      title: Archive
+    ChangePassword:
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 256
+          title: Currentpassword
+        password:
+          type: string
+          maxLength: 256
+          minLength: 12
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - currentPassword
+      - password
+      title: ChangePassword
+    ChangeRole:
+      properties:
+        role:
+          type: string
+          enum:
+          - admin
+          - super_admin
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - role
+      title: ChangeRole
+    ChangeState:
+      properties:
+        action:
+          type: string
+          enum:
+          - disable
+          - restore
+          title: Action
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      title: ChangeState
+    Changes:
+      properties:
+        changedCount:
+          type: integer
+          title: Changedcount
+      additionalProperties: false
+      type: object
+      required:
+      - changedCount
+      title: Changes
+    Delivery:
+      properties:
+        link:
+          type: string
+          title: Link
+      additionalProperties: false
+      type: object
+      required:
+      - link
+      title: Delivery
+    DeliveryCheck:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          title: Email
+        version:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Version
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - version
+      title: DeliveryCheck
+    DepartmentInfo:
+      properties:
+        id:
+          type: integer
+          title: Id
+        name:
+          type: string
+          title: Name
+        memberCount:
+          type: integer
+          title: Membercount
+        archived:
+          type: boolean
+          title: Archived
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - memberCount
+      - archived
+      title: DepartmentInfo
+    DepartmentList:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/DepartmentInfo'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/DepartmentMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: DepartmentList
+    DepartmentMeta:
+      properties:
+        total:
+          type: integer
+          title: Total
+        sampledAt:
+          type: string
+          title: Sampledat
+        unassignedCount:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Unassignedcount
+      additionalProperties: false
+      type: object
+      required:
+      - total
+      - sampledAt
+      title: DepartmentMeta
+    DepartmentName:
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Name
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: DepartmentName
+    Email:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          title: Email
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      title: Email
+    Failure:
+      properties:
+        error:
+          $ref: '#/components/schemas/Problem'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - error
+      title: Failure
+    GrantAdmin:
+      properties:
+        action:
+          type: string
+          const: grant_admin
+          title: Action
+        version:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Version
+        memberVersion:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Memberversion
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      - version
+      - memberVersion
+      title: GrantAdmin
     HealthData:
       properties:
         status:
@@ -49,3 +1988,507 @@ components:
       - meta
       - requestId
       title: HealthResponse
+    Identity:
+      properties:
+        id:
+          type: integer
+          title: Id
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      title: Identity
+    ListMeta:
+      properties:
+        total:
+          type: integer
+          title: Total
+        sampledAt:
+          type: string
+          title: Sampledat
+      additionalProperties: false
+      type: object
+      required:
+      - total
+      - sampledAt
+      title: ListMeta
+    ListReply_AccountInfo_:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AccountInfo'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/ListMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: ListReply[AccountInfo]
+    ListReply_MemberInfo_:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/MemberInfo'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/ListMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: ListReply[MemberInfo]
+    Login:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          title: Email
+        password:
+          type: string
+          maxLength: 256
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      title: Login
+    MemberInfo:
+      properties:
+        id:
+          type: integer
+          title: Id
+        name:
+          type: string
+          title: Name
+        userId:
+          type: string
+          title: Userid
+        enabled:
+          type: boolean
+          title: Enabled
+        present:
+          type: boolean
+          title: Present
+        hasAccount:
+          type: boolean
+          title: Hasaccount
+        isDepartmentAdmin:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Isdepartmentadmin
+        version:
+          type: integer
+          title: Version
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - userId
+      - enabled
+      - present
+      - hasAccount
+      - isDepartmentAdmin
+      - version
+      - departmentId
+      - departmentName
+      title: MemberInfo
+    MemberVersion:
+      properties:
+        memberId:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Memberid
+        version:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Version
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - version
+      title: MemberVersion
+    NewAccount:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          title: Email
+        memberId:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Memberid
+        role:
+          type: string
+          enum:
+          - admin
+          - super_admin
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - memberId
+      - role
+      title: NewAccount
+    Notice:
+      properties:
+        message:
+          type: string
+          title: Message
+      additionalProperties: false
+      type: object
+      required:
+      - message
+      title: Notice
+    Preview:
+      properties:
+        purpose:
+          $ref: '#/components/schemas/Purpose'
+        token:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Token
+      additionalProperties: false
+      type: object
+      required:
+      - purpose
+      - token
+      title: Preview
+    Problem:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+        retryable:
+          type: boolean
+          title: Retryable
+        memberIds:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Memberids
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - message
+      - retryable
+      title: Problem
+    Profile:
+      properties:
+        id:
+          type: integer
+          title: Id
+        version:
+          type: integer
+          title: Version
+        memberId:
+          type: integer
+          title: Memberid
+        name:
+          type: string
+          title: Name
+        userId:
+          type: string
+          title: Userid
+        email:
+          type: string
+          title: Email
+        status:
+          type: string
+          enum:
+          - active
+          - pending_activation
+          - disabled
+          title: Status
+        eligible:
+          type: boolean
+          title: Eligible
+        role:
+          type: string
+          enum:
+          - admin
+          - super_admin
+          title: Role
+        enterpriseId:
+          type: string
+          title: Enterpriseid
+        capabilities:
+          items:
+            type: string
+          type: array
+          title: Capabilities
+        scope:
+          type: string
+          enum:
+          - enterprise
+          - department
+          - none
+          title: Scope
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+        canManageDepartments:
+          type: boolean
+          title: Canmanagedepartments
+        sampledAt:
+          type: string
+          title: Sampledat
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - version
+      - memberId
+      - name
+      - userId
+      - email
+      - status
+      - eligible
+      - role
+      - enterpriseId
+      - capabilities
+      - scope
+      - departmentId
+      - departmentName
+      - canManageDepartments
+      - sampledAt
+      title: Profile
+    Purpose:
+      type: string
+      enum:
+      - activation
+      - reset
+    Reply_Changes_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Changes'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Changes]
+    Reply_Delivery_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Delivery'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Delivery]
+    Reply_Email_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Email'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Email]
+    Reply_Identity_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Identity'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Identity]
+    Reply_Notice_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Notice'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Notice]
+    Reply_Profile_:
+      properties:
+        data:
+          $ref: '#/components/schemas/Profile'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[Profile]
+    Reply_SessionInfo_:
+      properties:
+        data:
+          $ref: '#/components/schemas/SessionInfo'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[SessionInfo]
+    SessionInfo:
+      properties:
+        csrfToken:
+          type: string
+          title: Csrftoken
+      additionalProperties: false
+      type: object
+      required:
+      - csrfToken
+      title: SessionInfo
+    SetPassword:
+      properties:
+        token:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Token
+        password:
+          type: string
+          maxLength: 256
+          minLength: 12
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      - password
+      title: SetPassword
+    Transfer:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/MemberVersion'
+          type: array
+          minItems: 1
+          title: Members
+        departmentId:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Departmentid
+        expectedDemotions:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9.223372036854776e+18
+              exclusiveMinimum: 0.0
+            type: array
+          - type: 'null'
+          title: Expecteddemotions
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - members
+      - departmentId
+      - reason
+      title: Transfer

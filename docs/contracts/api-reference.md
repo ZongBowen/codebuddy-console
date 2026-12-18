@@ -11,3 +11,163 @@
 公开只读，仅确认本地接口可以响应。不查询数据库或企业服务。
 
 响应状态码 200
+
+## 建立匿名会话或获取当前 CSRF 令牌
+
+`GET /api/v1/auth/csrf` · `prepare_api_v1_auth_csrf_get`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 登录并轮换会话
+
+`POST /api/v1/auth/login` · `login_api_v1_auth_login_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 查看人工重置方式
+
+`POST /api/v1/auth/password-reset-requests` · `request_reset_api_v1_auth_password_reset_requests_post`
+
+统一反馈，不查找邮箱，不签发链接。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 验证用途并查看绑定邮箱
+
+`POST /api/v1/auth/link` · `preview_api_v1_auth_link_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 消费激活链接并设置密码
+
+`POST /api/v1/auth/activate` · `activate_api_v1_auth_activate_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 消费重置链接并设置密码
+
+`POST /api/v1/auth/reset-password` · `reset_api_v1_auth_reset_password_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 查看本人资料与能力
+
+`GET /api/v1/me` · `me_api_v1_me_get`
+
+P1。返回企业、本处或无业务范围及组织写权限。未分配的管理员仅有 P1。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 修改本人密码并撤销全部会话
+
+`POST /api/v1/me/change-password` · `change_password_api_v1_me_change_password_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 退出当前会话
+
+`POST /api/v1/auth/logout` · `logout_api_v1_auth_logout_post`
+
+
+
+响应状态码 200、401、403、404、422、429、503
+
+## 按姓名或 UUID 查找企业成员
+
+`GET /api/v1/members` · `members_api_v1_members_get`
+
+P3 读取。管理员仅可查本处，越界返回 404。仅超管返回调处预览所需的管理员标记。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 手动同步成员目录
+
+`POST /api/v1/members/sync` · `sync_api_v1_members_sync_post`
+
+P3 写入。仅超管可手动同步，等待完整发布后返回同步轮次 ID。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 按登录邮箱查询管理账户
+
+`GET /api/v1/accounts` · `accounts_api_v1_accounts_get`
+
+P4。按邮箱检索。返回账户版本、成员版本和当前归属，供重新授权时核对。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 为有效企业成员开通管理账户
+
+`POST /api/v1/accounts` · `create_api_v1_accounts_post`
+
+P4。需要手填登录邮箱，成功后另行交付激活链接。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 换绑邮箱、变更角色、停用、恢复或重新授权
+
+`PATCH /api/v1/accounts/{id}` · `modify_api_v1_accounts__id__patch`
+
+P4。调处撤权后提交 grant_admin、version 和 memberVersion 重新授权，须重新激活。
+
+响应状态码 200、401、403、404、422、429、503、409
+
+## 交付一次性激活链接
+
+`POST /api/v1/accounts/{id}/activation` · `activation_api_v1_accounts__id__activation_post`
+
+P4。仅待激活账户可用，重发会撤销之前的链接。
+
+响应状态码 200、401、403、404、422、429、503、409
+
+## 交付一次性重置链接
+
+`POST /api/v1/accounts/{id}/reset` · `reset_link_api_v1_accounts__id__reset_post`
+
+P4。仅已激活账户可用，重发会撤销之前的链接。
+
+响应状态码 200、401、403、404、422、429、503、409
+
+## 查看研发处和在册人数
+
+`GET /api/v1/departments` · `departments_api_v1_departments_get`
+
+P3 读取。管理员仅见本人所在处和本处人数。仅超管返回 meta.unassignedCount。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 创建研发处
+
+`POST /api/v1/departments` · `create_api_v1_departments_post`
+
+仅超管可执行 P3 写入。名称规范化后在本企业内唯一，包括已归档的研发处。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 重命名或归档研发处
+
+`PATCH /api/v1/departments/{id}` · `modify_api_v1_departments__id__patch`
+
+仅超管可执行 P3 写入。提交 name 或 action=archive。有在册成员时不能归档。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 批量分配、调处或移出成员
+
+`POST /api/v1/department-assignments` · `assign_api_v1_department_assignments_post`
+
+仅超管。目标为空表示移出。管理员离开原处即降权。版本或降权名单冲突整批回滚。
+
+响应状态码 200、401、403、404、409、422、429、503

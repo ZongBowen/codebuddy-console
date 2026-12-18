@@ -384,12 +384,14 @@ async def test_empty_roster_needs_confirmation(setup: SyncSetup) -> None:
     assert snapshot(engine)[1][-1][1] == 0
 
 
-async def test_no_management_routes() -> None:
+async def test_management_requires_enterprise_config() -> None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as http:
-        assert (await http.get("/api/v1/members")).status_code == 404
-        assert (await http.post("/api/v1/members/sync")).status_code == 404
+        for method, path in (("GET", "members"), ("POST", "members/sync")):
+            response = await http.request(method, "/api/v1/" + path)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "NOT_CONFIGURED"
 
 
 @pytest.mark.parametrize(

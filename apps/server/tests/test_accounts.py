@@ -5,80 +5,29 @@ import sqlite3
 import sys
 import threading
 import warnings
-from collections.abc import AsyncIterator
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from getpass import GetPassWarning
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 import pytest
-from pydantic import SecretStr
+from conftest import Directory
 from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.accounts.models import Account, AccountEmailEvent
 from app.accounts.service import AccountError, Actor, bootstrap, open_account
-from app.core.database import open_database
 from app.directory.models import Member
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
+from app.integrations.codebuddy.enterprise import BASE_URL
 from scripts import bootstrap_admin
 from scripts.bootstrap_admin import run
-from scripts.enterprise import BASE_URL
 
 pytestmark = pytest.mark.anyio
-
-
-class Directory:
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.now = datetime(2026, 12, 16, 1, 30, tzinfo=UTC)
-        self.token = SecretStr(uuid4().hex)
-        self.calls: list[int] = []
-        self.failed_page: int | None = None
-        self.rows: dict[int, dict[str, object]] = {
-            i: {
-                "userId": str(UUID(int=i)),
-                "userName": "同名成员",
-                "enabled": i != 4,
-            }
-            for i in range(1, 202)
-        }
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert request.method == "GET" and request.url.path.endswith("/openapi/members")
-        assert request.headers["Authorization"] == f"Bearer {self.token.get_secret_value()}"
-        with closing(sqlite3.connect(self.path, timeout=0)) as db:
-            db.execute("BEGIN IMMEDIATE")
-        page = int(request.url.params["pageNum"])
-        self.calls.append(page)
-        if page == self.failed_page:
-            return httpx.Response(403)
-        data = {
-            "pageNum": page,
-            "pageSize": 200,
-            "totalCount": len(self.rows),
-            "items": list(self.rows.values())[(page - 1) * 200 : page * 200],
-        }
-        return httpx.Response(200, json={"code": 0, "data": data})
-
-
-@pytest.fixture
-def remote(migrated_dir: Path) -> Directory:
-    return Directory(migrated_dir / "console.sqlite3")
-
-
-@pytest.fixture
-async def directory(migrated_dir: Path, remote: Directory) -> AsyncIterator[DirectorySync]:
-    with open_database(migrated_dir) as engine:
-        async with httpx.AsyncClient(
-            base_url=BASE_URL, transport=httpx.MockTransport(remote)
-        ) as http:
-            client = CodeBuddyClient(http, "demo", remote.token)
-            yield DirectorySync(engine, client, clock=lambda: remote.now)
 
 
 @pytest.fixture

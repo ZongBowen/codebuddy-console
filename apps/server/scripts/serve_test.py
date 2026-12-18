@@ -1,17 +1,91 @@
-"""为浏览器测试启动独立的单实例服务，退出时清除临时库。"""
+"""为 Chrome 启动临时单实例。仅使用进程内模拟目录，不加载企业配置。"""
 
 import os
+import secrets
+import socket
+import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 
+import httpx
 import uvicorn
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
+from pydantic import SecretStr
 
-from app.core.database import ALEMBIC_INI
-from app.main import app
+from app.accounts.auth import Access, Authentication
+from app.accounts.service import bootstrap
+from app.core.database import ALEMBIC_INI, check_database, open_database
+from app.directory.sync import DirectorySync
+from app.integrations.codebuddy.client import CodeBuddyClient
+from app.main import create_app
+from scripts.deliver_admin import deliver
+
+
+class Directory:
+    """前两轮初始化与部署交付，首次手动同步中断，下次复查确认离开。"""
+
+    def __init__(self) -> None:
+        self.round = 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.round += 1
+        if self.round == 3:
+            return httpx.Response(403)
+        rows = [
+            {"userId": str(UUID(int=i)), "userName": name, "enabled": True}
+            for i, name in enumerate(
+                ["示例主管", "示例成员", "示例成员", "组织管理员", "研发成员"], 1
+            )
+            if i != 2 or self.round < 4
+        ]
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {"pageNum": 1, "pageSize": 200, "totalCount": len(rows), "items": rows},
+            },
+        )
+
+
+def serve(data_dir: Path, listener: socket.socket) -> None:
+    origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+    app = create_app()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
+        with open_database(data_dir) as engine:
+            check_database(engine)
+            async with httpx.AsyncClient(
+                base_url="https://example.invalid", transport=httpx.MockTransport(Directory())
+            ) as http:
+                client = CodeBuddyClient(http, "demo", SecretStr(secrets.token_hex()))
+                directory = DirectorySync(engine, client)
+                auth = Authentication(directory, origin)
+                uid = UUID(int=1)
+                email = "owner@example.com"
+                await bootstrap(directory, uid, email=email)
+                link = await deliver(directory, "activation", uid, email, origin)
+                guest = Access(auth, await auth.prepare(""))
+                await guest.consume("activation", link.split("=")[1], os.environ["E2E_PASSWORD"])
+                print(f"测试服务地址 {origin}", file=sys.stderr, flush=True)
+                yield {"auth": auth}
+
+    app.router.lifespan_context = lifespan
+    config = uvicorn.Config(app, lifespan="on", use_colors=False, access_log=False)
+    uvicorn.Server(config).run(sockets=[listener])
+
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as data_dir:
+    with TemporaryDirectory() as data_dir, socket.socket() as listener:
         os.environ["CODEBUDDY_DATA_DIR"] = data_dir
         command.upgrade(Config(ALEMBIC_INI), "head")
-        uvicorn.run(app, host="127.0.0.1", port=0, lifespan="on", use_colors=False)
+        listener.bind(("127.0.0.1", 0))
+        try:
+            serve(Path(data_dir), listener)
+        except KeyboardInterrupt:
+            pass

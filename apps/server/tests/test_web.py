@@ -15,7 +15,30 @@ def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
     schema = server.openapi()
     assert not data_dir.exists()
     assert yaml.safe_load((ROOT / SCHEMA).read_bytes()) == schema
-    assert list(schema["paths"]) == ["/api/v1/health"]
+    assert set(schema["paths"]) == {
+        f"/api/v1/{path}"
+        for path in (
+            "health",
+            "auth/csrf",
+            "auth/login",
+            "auth/link",
+            "auth/logout",
+            "auth/activate",
+            "auth/reset-password",
+            "auth/password-reset-requests",
+            "me",
+            "me/change-password",
+            "members",
+            "members/sync",
+            "departments",
+            "departments/{id}",
+            "department-assignments",
+            "accounts",
+            "accounts/{id}",
+            "accounts/{id}/activation",
+            "accounts/{id}/reset",
+        )
+    }
     assert list(schema["paths"]["/api/v1/health"]) == ["get"]
 
 
@@ -67,12 +90,13 @@ async def test_same_origin_and_api_boundaries(
         assert (await client.post("/api/v1/health")).status_code == 405
         for path in (
             "/assets/missing.js",
-            "/api/v1/members",
+            "/api/v1/bootstrap",
             "/api/v1/integration",
             "/openapi.json",
         ):
             assert (await client.get(path)).status_code == 404
-        assert (await client.post("/api/v1/members/sync")).status_code == 404
+        assert (await client.post("/api/v1/members/sync")).status_code == 503
+        assert (await client.get("/api/v1/auth/csrf")).status_code == 503
 
 
 def test_docs_links_and_duplicate_anchors(tmp_path: Path) -> None:
@@ -90,3 +114,14 @@ def test_docs_links_and_duplicate_anchors(tmp_path: Path) -> None:
     assert len(errors) == 2
     assert "docs/test.md" in errors[0] and "标题锚点不存在" in errors[0]
     assert "specs/tasks.md" in errors[1] and "missing.md" in errors[1]
+
+
+def test_access_log_does_not_record_search_terms() -> None:
+    import logging
+
+    from app.main import omit_search_terms
+
+    args = ("client", "GET", "/api/v1/accounts?email=admin%40example.com", "1.1", 200)
+    item = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %s", args, None)
+    assert omit_search_terms(item)
+    assert item.getMessage() == "client GET /api/v1/accounts 1.1 200"

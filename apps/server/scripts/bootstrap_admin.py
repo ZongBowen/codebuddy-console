@@ -16,7 +16,7 @@ from app.core.config import load_settings
 from app.core.database import check_database, open_database
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
-from scripts.enterprise import enterprise_client
+from app.integrations.codebuddy.enterprise import enterprise_client
 
 
 async def run(

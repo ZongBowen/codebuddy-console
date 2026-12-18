@@ -14,9 +14,9 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
+from app.integrations.codebuddy.enterprise import enterprise_client
 from app.integrations.codebuddy.usage import ReadProfile, TimeWindow
 from app.usage.reader import MemberReport, UsageReader
-from scripts.enterprise import enterprise_client
 
 DAY = timedelta(days=1)
 SHANGHAI = ZoneInfo("Asia/Shanghai")

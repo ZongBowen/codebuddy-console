@@ -190,6 +190,8 @@ pnpm --dir apps/web build
 pnpm --dir apps/web test:e2e
 ```
 
+[浏览器配置](../../apps/web/playwright.config.ts)每轮生成测试密码，关闭截图、录像、追踪和失败页面快照。认证用例通过[测试助手](../../apps/web/e2e/helpers.ts)输入密码、打开一次性链接。升级 Playwright 时用占位符模拟表单失败、导航失败和导航后断言失败，检查终端和 `error-context.md` 均不含密码或链接片段。
+
 ### M1-03 研发处与调处
 
 从仓库根目录按 [M0-04](#m0-04-契约和前端构建) 安装依赖。下列测试使用虚构成员、模拟上游和临时库。

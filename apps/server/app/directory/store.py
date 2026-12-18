@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.accounts.lifecycle import record, revoke
 from app.accounts.models import Account
+from app.departments import history
 from app.directory.models import DirectorySyncItem, DirectorySyncRun, Member
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.members import MemberPage
@@ -120,25 +122,30 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
         for uid, member in members.items()
         if not member.present or not member.enabled or uid not in items or not items[uid].enabled
     ]
+    # 先处理离开原处的管理员，随后跳过已随归属撤权的账户，避免递增两次版本。
+    history.depart(session, run.enterprise_id, missing, run.id, sampled_at)
     if revoked:
-        session.execute(
-            update(Account)
-            .where(
+        for account in session.scalars(
+            select(Account).where(
                 Account.enterprise_id == run.enterprise_id,
                 Account.member_id.in_(revoked),
                 Account.status != "disabled",
             )
-            .values(status="disabled", session_version=Account.session_version + 1)
-        )
+        ).all():
+            account.status = "disabled"
+            revoke(session, account, sampled_at)
+            record(session, account, "directory_disabled", None, run.id, sampled_at)
 
     for member in missing:
         member.present = False
         member.version += 1
+    discovered: list[Member] = []
     for uid, item in items.items():
         member = members.get(uid)
         if member is None:
             member = Member(enterprise_id=run.enterprise_id, user_id=uid, version=1)
             session.add(member)
+            discovered.append(member)
         member.user_name = item.user_name
         member.joined_at = item.joined_at
         member.enabled = item.enabled
@@ -146,6 +153,7 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
         if member.id is not None and session.is_modified(member):
             member.version += 1
 
+    history.initialize(session, discovered, sampled_at)
     run.status = "published"
     run.sampled_at = _utc(sampled_at)
     _discard_items(session, run)

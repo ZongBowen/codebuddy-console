@@ -2,7 +2,7 @@
 title: 身份认证与会话
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-18"
 source_of_truth: "../product/workflows/accounts.md"
 ---
 
@@ -21,6 +21,8 @@ source_of_truth: "../product/workflows/accounts.md"
 使用邮箱和密码登录。新密码按 12 至 256 个字符验证，保存 Argon2id 哈希，同时最多两项密码计算，在写事务外进行。失败提示统一，按账户与来源[限流](../operations/configuration.md#运行参数)。登录轮换会话标识，浏览器只持有 `HttpOnly`、`Secure`、`SameSite=Lax` Cookie。服务端保存标识摘要、会话版本和空闲、绝对过期时间。登录、激活、重置及业务写入都校验同源信息和绑定会话的 CSRF 令牌。参见 [OWASP 密码存储建议](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)和[请求防护建议](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)。
 
 `GET /auth/csrf` 建立短期匿名会话或返回当前会话绑定的 CSRF 令牌。登录后同步轮换 CSRF 令牌。退出与人工重置申请只校验本地会话、Origin、CSRF 和限流，不触发成员同步。退出须持有登录会话，成功后撤销该会话并清除 Cookie。角色变更、改密、重置密码或停用账户时递增会话版本，使原会话失效。
+
+当另一标签页轮换会话导致 `403 CSRF` 时，工作区清除旧数据，重新获取当前会话及本人身份，由用户核对后再次发起操作。只有退出成功才显示退出成功提示。目录检查失败时仍可退出。链接核验失败后重新检查，须等只读邮箱核验成功才展示密码表单。
 
 每次业务请求检查账户状态、成员资格和当前角色。成员快照超过[资格有效期](../operations/configuration.md#运行参数)时先合并同步，失败则返回可重试的 `503`。依赖接入恢复时见[故障手册](../operations/incident-runbook.md)。业务对象范围由[授权检查](authorization.md)限制。
 

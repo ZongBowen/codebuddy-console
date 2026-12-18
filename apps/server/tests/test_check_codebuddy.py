@@ -13,10 +13,10 @@ import pytest
 from pydantic import SecretStr
 
 from app.integrations.codebuddy.client import CodeBuddyClient
+from app.integrations.codebuddy.enterprise import BASE_URL
 from app.integrations.codebuddy.usage import TimeWindow
 from app.usage.reader import UsageReader
 from scripts.check_codebuddy import PROFILES, run
-from scripts.enterprise import BASE_URL
 
 pytestmark = pytest.mark.anyio
 NOW = datetime(2026, 12, 15, 2, 30, tzinfo=UTC)

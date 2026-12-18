@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import select
@@ -12,7 +13,9 @@ from app.accounts.emails import normalize_email
 from app.accounts.models import Account, AccountEmailEvent
 from app.core.transactions import cancellable_write, finish
 from app.directory.models import DirectorySyncRun, Member
-from app.directory.sync import DirectorySync
+
+if TYPE_CHECKING:
+    from app.directory.sync import DirectorySync
 
 QUALIFICATION_TTL = timedelta(minutes=15)
 
@@ -57,7 +60,7 @@ def _require_p4(session: Session, enterprise_id: str, actor: Actor) -> None:
         raise AccountError("只有本企业有效超级管理员可开通账户")
 
 
-def _create(
+def create_account(
     session: Session,
     directory: DirectorySync,
     user_id: UUID,
@@ -77,21 +80,7 @@ def _create(
     if role not in ("admin", "super_admin"):
         raise AccountError("管理角色无效")
 
-    run = session.scalar(
-        select(DirectorySyncRun)
-        .where(
-            DirectorySyncRun.enterprise_id == enterprise_id, DirectorySyncRun.status == "published"
-        )
-        .order_by(DirectorySyncRun.id.desc())
-        .limit(1)
-    )
-    now = directory.clock()
-    if (
-        not run
-        or not run.sampled_at
-        or not (timedelta(0) <= now - datetime.fromisoformat(run.sampled_at) <= QUALIFICATION_TTL)
-    ):
-        raise DirectoryExpired("需要重新同步成员目录")
+    run = require_directory(session, directory)
     if bootstrap_run is not None and run.id != bootstrap_run:
         raise AccountError("初始化目录已变化，请重新同步")
 
@@ -113,17 +102,7 @@ def _create(
     if existing is not None:
         raise AccountError("成员已开通账户")
 
-    normalized = normalize_email(email)
-    if normalized is None:
-        raise AccountError("登录邮箱缺失或无效")
-    occupied = session.scalar(
-        select(Account.id).where(
-            Account.enterprise_id == enterprise_id, Account.normalized_email == normalized
-        )
-    )
-    if occupied is not None:
-        raise AccountError("登录邮箱已被占用")
-
+    normalized = available_email(session, enterprise_id, email)
     account = Account(
         enterprise_id=enterprise_id,
         member_id=member.id,
@@ -135,19 +114,67 @@ def _create(
     )
     session.add(account)
     session.flush()
+    record_email(
+        session,
+        account,
+        run.id,
+        directory.clock(),
+        "bootstrap" if bootstrap_run is not None else "opened",
+        actor.account_id if actor else None,
+    )
+    return account.id
+
+
+def require_directory(session: Session, directory: DirectorySync) -> DirectorySyncRun:
+    enterprise_id = directory.enterprise_id
+    run = session.scalar(
+        select(DirectorySyncRun)
+        .where(
+            DirectorySyncRun.enterprise_id == enterprise_id, DirectorySyncRun.status == "published"
+        )
+        .order_by(DirectorySyncRun.id.desc())
+        .limit(1)
+    )
+    now = directory.clock()
+    if (
+        not run
+        or not run.sampled_at
+        or not (timedelta(0) <= now - datetime.fromisoformat(run.sampled_at) <= QUALIFICATION_TTL)
+    ):
+        raise DirectoryExpired("需要重新同步成员目录")
+    return run
+
+
+def available_email(session: Session, enterprise_id: str, email: str) -> str:
+    normalized = normalize_email(email)
+    if normalized is None:
+        raise AccountError("登录邮箱缺失或无效")
+    occupied = session.scalar(
+        select(Account.id).where(
+            Account.enterprise_id == enterprise_id, Account.normalized_email == normalized
+        )
+    )
+    if occupied is not None:
+        raise AccountError("登录邮箱已被占用")
+
+    return normalized
+
+
+def record_email(
+    session: Session, account: Account, run_id: int, now: datetime, kind: str, actor_id: int | None
+) -> None:
     session.add(
         AccountEmailEvent(
-            enterprise_id=enterprise_id,
+            enterprise_id=account.enterprise_id,
             account_id=account.id,
-            kind="bootstrap" if bootstrap_run is not None else "opened",
-            actor_id=actor.account_id if actor else None,
+            kind=kind,
+            actor_id=actor_id,
             login_email=account.login_email,
             normalized_email=account.normalized_email,
-            run_id=run.id,
+            run_id=run_id,
             recorded_at=now.astimezone(UTC).isoformat(timespec="microseconds"),
         )
     )
-    return account.id
 
 
 async def bootstrap(directory: DirectorySync, user_id: UUID, *, email: str) -> int:
@@ -161,7 +188,7 @@ async def bootstrap(directory: DirectorySync, user_id: UUID, *, email: str) -> i
     run_id = await directory.sync()
     return await cancellable_write(
         directory.engine,
-        _create,
+        create_account,
         directory,
         user_id,
         "super_admin",
@@ -178,7 +205,7 @@ async def open_account(
 
     async def create() -> int:
         return await cancellable_write(
-            directory.engine, _create, directory, user_id, role, actor=actor, email=email
+            directory.engine, create_account, directory, user_id, role, actor=actor, email=email
         )
 
     try:

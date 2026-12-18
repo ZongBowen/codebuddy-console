@@ -2,7 +2,7 @@
 title: M2 用量和看板技术设计
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-18"
 source_of_truth: "spec.md"
 ---
 
@@ -10,13 +10,23 @@ source_of_truth: "spec.md"
 
 [规格索引](../README.md) · [规格](spec.md) · 技术设计 · [任务清单](tasks.md)
 
+## M2-00 上游用量明细接口验证
+
+沿用 [M0-05 只读联调](../m0/tasks.md#m0-05-企业只读联调)的受控配置和脱敏输出。为[上游客户端](../../apps/server/app/integrations/codebuddy/client.py)增加明细读取，在[部署端联调命令](../../apps/server/scripts/check_codebuddy.py)中显式选择明细验证。原命令默认流程不增加请求。自动化测试只使用模拟上游和虚构数据，企业联调限获授权的环境、成员和时段。
+
+1. 固定非空成员名单和企业时区下已结束的整日。用 [M0 汇总读取服务](../m0/design.md#m0-03-读取和对账)取得逐人 `totalUsed`。按 [C3 验证清单](../../docs/contracts/codebuddy-integration.md#m2-00-明细接口验证清单)分批读完 `POST /usage/members/detail` 的所有分段和游标页。仅在内存中核对。
+2. 按 `userId` 用十进制累加属于成员的 `creditConsumed`，舍入前逐人与汇总比较。将目标人数分为一致、不一致、无法核实三组，核对三组人数之和。未读全、标识冲突或缺少零值依据的成员归入无法核实。只有全员可核实且逐人一致才报告本次样本对账通过。
+3. 对同一窗口重复读取，对相邻窗口分开和合并读取，比较记录标识集合、条数和逐人合计。单独验证明细的日内时间边界。[E1 汇总按报文日期计量](../../docs/contracts/codebuddy-integration.md#e1-只读联调)，不能据此推断明细的时区和精度。
+
+接入维护者将实测证据追加到 [C3 联调记录](../../docs/contracts/codebuddy-integration.md#企业联调记录)。后端维护者据此复核[事件与覆盖表草案](../../docs/data/schema.md#m2-用量查询与历史明细)及下文的采集策略。若无法可靠去重、定位时间、确认计费口径或判定完整覆盖，注明受影响的范围和复验方法，暂缓对应迁移和采集。不得用汇总值构造事件或将未知用量补零。
+
 ## 查询快照
 
 M2-01 按[时间和人员范围](../../docs/product/workflows/usage.md#时间和人员范围)将时间统一为半开区间。按 P2 选择本企业已同步且符合区间的目标，冻结授权范围、成员 UUID、[本次研发处归属](../m1/design.md#研发处与归属)及名称。按 [ADR-0009](../../docs/architecture/decisions/ADR-0009-usage-retention.md) 保留报表快照，旧 ID 只供有权者复核当时的展示结果。
 
 ## 本地读取与复用
 
-M2-02 按 [ADR-0011](../../docs/architecture/decisions/ADR-0011-usage-events.md) 从[事件表和覆盖表](../../docs/data/schema.md#m2-用量查询与历史明细)取数。新查询不搜索旧报表。
+M2-02 在 M2-00 的 C3 结论基础上，按 [ADR-0011](../../docs/architecture/decisions/ADR-0011-usage-events.md) 从[事件表和覆盖表](../../docs/data/schema.md#m2-用量查询与历史明细)取数。新查询不搜索旧报表。
 
 1. 空名单直接成功。当前周期和进行中区间每次新查均调用 [M0 汇总读取服务](../m0/design.md#m0-03-读取和对账)。其结果只用于本次报表，不生成历史事件或覆盖。
 2. 历史普通查询逐个目标检查已提交的完整覆盖区间。按起点排序，从请求起点向右推进已覆盖的终点，允许相邻或重叠。任何空档都不能跨过。即使库中存在事件，也不能据此推定区间完整。

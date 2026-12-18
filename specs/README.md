@@ -2,7 +2,7 @@
 title: 规格驱动开发与里程碑索引
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-18"
 source_of_truth: "../docs/README.md"
 ---
 
@@ -14,7 +14,7 @@ source_of_truth: "../docs/README.md"
 | --- | --- | --- | --- |
 | M0 接入和基础工程 | [只读接入与构建](m0/spec.md) | [单实例与适配器](m0/design.md) | [M0-01 至 M0-05](m0/tasks.md) |
 | M1 账户和研发处 | [管理账户与组织](m1/spec.md) | [身份与归属约束](m1/design.md) | [M1-01 至 M1-03](m1/tasks.md) |
-| M2 用量和看板 | [查询与对账](m2/spec.md) | [查询快照与下钻](m2/design.md) | [M2-01 至 M2-03](m2/tasks.md) |
+| M2 用量和看板 | [查询与对账](m2/spec.md) | [明细验证、查询快照与下钻](m2/design.md) | 优先 [M2-00 明细接口验证](m2/tasks.md#m2-00-上游用量明细接口验证) · [M2-01 至 M2-03](m2/tasks.md#m2-01-时间与人员范围) |
 | M3 额度和首版发布 | [调额与发布验收](m3/spec.md) | [执行与恢复](m3/design.md) | [M3-01 至 M3-04](m3/tasks.md) |
 
 ## 目录约定

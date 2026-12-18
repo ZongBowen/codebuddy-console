@@ -18,12 +18,12 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 
 from app.accounts.auth import Access, Authentication
+from app.accounts.deployment import deliver
 from app.accounts.service import bootstrap
 from app.core.database import ALEMBIC_INI, check_database, open_database
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyClient
 from app.main import create_app
-from scripts.deliver_admin import deliver
 
 
 class Directory:
@@ -69,7 +69,7 @@ def serve(data_dir: Path, listener: socket.socket) -> None:
                 uid = UUID(int=1)
                 email = "owner@example.com"
                 await bootstrap(directory, uid, email=email)
-                link = await deliver(directory, "activation", uid, email, origin)
+                link = await deliver(directory, uid, email, origin)
                 guest = Access(auth, await auth.prepare(""))
                 await guest.consume("activation", link.split("=")[1], os.environ["E2E_PASSWORD"])
                 print(f"测试服务地址 {origin}", file=sys.stderr, flush=True)

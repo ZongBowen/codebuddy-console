@@ -14,6 +14,7 @@ from alembic.script import ScriptDirectory
 from pydantic import SecretStr
 
 from app.accounts.auth import Authentication
+from app.accounts.deployment import deliver
 from app.accounts.routes import COOKIE
 from app.accounts.service import bootstrap
 from app.core.database import ALEMBIC_INI, open_database
@@ -21,7 +22,6 @@ from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyClient
 from app.integrations.codebuddy.enterprise import BASE_URL
 from app.main import create_app
-from scripts.deliver_admin import deliver
 
 
 @pytest.fixture(autouse=True)
@@ -178,7 +178,7 @@ class Browser:
 async def owner(directory: DirectorySync) -> AsyncIterator[Browser]:
     await bootstrap(directory, UUID(int=1), email=OWNER)
     browser = Browser(Authentication(directory, ORIGIN))
-    link = await deliver(directory, "activation", UUID(int=1), OWNER, ORIGIN)
+    link = await deliver(directory, UUID(int=1), OWNER, ORIGIN)
     await browser.consume(link)
     await browser.login(OWNER)
     yield browser

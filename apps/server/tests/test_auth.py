@@ -12,14 +12,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.accounts.auth import Authentication
+from app.accounts.deployment import deliver
 from app.accounts.lifecycle import digest
 from app.accounts.models import Account, AccountEmailEvent, AccountEvent, AccountToken, LoginSession
 from app.accounts.routes import COOKIE
 from app.accounts.service import AccountError, bootstrap
 from app.directory.sync import DirectorySync
-from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
+from app.integrations.codebuddy.client import CodeBuddyClient
 from app.integrations.codebuddy.enterprise import BASE_URL
-from scripts.deliver_admin import deliver
 
 pytestmark = pytest.mark.anyio
 
@@ -60,7 +60,8 @@ async def test_csrf_p1_and_privacy(
     assert (await second.http.get("me")).status_code == 401
     with Session(directory.engine) as db:
         assert db.get_one(LoginSession, digest(cookie)).revoked_at
-        assert (db.get_one(Account, 2).password_hash or "").startswith("$argon2id$")
+        is_argon2id = (db.get_one(Account, 2).password_hash or "").startswith("$argon2id$")
+        assert is_argon2id
     await admin.login(ADMIN, 401)
     admin.password = secret
     await admin.login(ADMIN)
@@ -250,46 +251,6 @@ async def test_rollback(owner: Browser, admin: Browser, directory: DirectorySync
     await visitor.http.aclose()
 
 
-async def test_deployment_recovery(
-    owner: Browser, admin: Browser, remote: Directory, directory: DirectorySync
-) -> None:
-    for mode, uid, email in (("recover", 2, ADMIN), ("reset", 2, ADMIN), ("reset", 1, ADMIN)):
-        with pytest.raises(AccountError):
-            await deliver(directory, mode, UUID(int=uid), email, ORIGIN)
-    remote.failed_page = 2
-    with pytest.raises(CodeBuddyError):
-        await deliver(directory, "reset", UUID(int=1), OWNER, ORIGIN)
-    remote.failed_page = None
-    assert (await owner.http.get("me")).status_code == 200
-    link = await deliver(directory, "reset", UUID(int=1), OWNER, ORIGIN)
-    subject = Browser(owner.auth)
-    await subject.consume(link, reset=True)
-    assert (await owner.http.get("me")).status_code == 401
-    await subject.login(OWNER)
-    remote.rows[1]["enabled"] = False
-    link = await deliver(directory, "recover", UUID(int=2), ADMIN, ORIGIN)
-    assert (await subject.http.get("me")).status_code == 401
-    assert (await admin.http.get("me")).status_code == 401
-    await admin.consume(link)
-    await admin.login(ADMIN)
-    assert (await admin.http.get("accounts")).status_code == 200
-    del remote.rows[2]
-    link = await deliver(directory, "recover", UUID(int=3), "next@example.com", ORIGIN)
-    await subject.consume(link)
-    await subject.login("next@example.com")
-    with Session(directory.engine) as db:
-        assert list(
-            db.scalars(
-                select(AccountEvent.account_id).where(
-                    AccountEvent.kind == "recover_super_admin", AccountEvent.actor_id.is_(None)
-                )
-            )
-        ) == [2, 3]
-        assert db.get_one(Account, 2).status == "disabled"
-        assert db.get_one(Account, 3).role == "super_admin"
-    await subject.http.aclose()
-
-
 async def test_other_enterprise(
     owner: Browser, remote: Directory, directory: DirectorySync
 ) -> None:
@@ -300,9 +261,9 @@ async def test_other_enterprise(
             clock=lambda: remote.now,
         )
         with pytest.raises(AccountError):
-            await deliver(other, "recover", UUID(int=1), OWNER, ORIGIN)
+            await deliver(other, UUID(int=1), OWNER, ORIGIN)
         await bootstrap(other, UUID(int=1), email=OWNER)
-        link = await deliver(other, "activation", UUID(int=1), OWNER, ORIGIN)
+        link = await deliver(other, UUID(int=1), OWNER, ORIGIN)
         await owner.consume(link, status=422)
         guest = Browser(Authentication(other, ORIGIN))
         guest.http.cookies.update(owner.http.cookies)
@@ -488,7 +449,7 @@ async def test_reset_request_needs_no_directory(owner: Browser, remote: Director
 async def test_member_id_strict_integer(directory: DirectorySync) -> None:
     await bootstrap(directory, UUID(int=2), email=OWNER)
     manager = Browser(Authentication(directory, ORIGIN))
-    await manager.consume(await deliver(directory, "activation", UUID(int=2), OWNER, ORIGIN))
+    await manager.consume(await deliver(directory, UUID(int=2), OWNER, ORIGIN))
     await manager.login(OWNER)
     for bad in (True, False, 1.0, "1", 0, -1, 2**63):
         response = await manager.http.post(
@@ -513,61 +474,6 @@ async def test_list_sample_follows_automatic_refresh(owner: Browser, remote: Dir
     assert remote.calls == [1, 2]
 
 
-async def test_recovery_replacement_is_atomic(
-    owner: Browser, remote: Directory, directory: DirectorySync
-) -> None:
-    from sqlalchemy.exc import IntegrityError
-
-    # 日常 P4 开通的待激活超管没有参与接任，不能因改选而停用。
-    unrelated = await owner.open("colleague@example.com", 5, "super_admin")
-    ordinary_link = await owner.link(unrelated)
-    del remote.rows[1]
-    await deliver(directory, "recover", UUID(int=2), ADMIN, ORIGIN)
-    old = await deliver(directory, "activation", UUID(int=2), ADMIN, ORIGIN)
-    previous = digest(old.split("=")[1])
-    with directory.engine.begin() as conn:
-        conn.exec_driver_sql("""CREATE TRIGGER interrupt BEFORE INSERT ON account_events
-            WHEN NEW.kind='issue_activation' BEGIN SELECT RAISE(ABORT, '模拟审计失败'); END""")
-    replacement = "next@example.com"
-    with pytest.raises(IntegrityError):
-        await deliver(directory, "recover", UUID(int=3), replacement, ORIGIN)
-    with Session(directory.engine) as db:
-        assert db.get_one(AccountToken, previous).revoked_at is None
-        assert db.get_one(Account, 3).status == "pending_activation"
-        assert not db.scalar(select(Account).where(Account.member_id == 3))
-    with directory.engine.begin() as conn:
-        conn.exec_driver_sql("DROP TRIGGER interrupt")
-
-    new = await deliver(directory, "recover", UUID(int=3), replacement, ORIGIN)
-    with pytest.raises(AccountError):
-        await deliver(directory, "activation", UUID(int=2), ADMIN, ORIGIN)
-    await owner.consume(new)
-    await owner.login(replacement)
-    guest = Browser(owner.auth)
-    await guest.consume(old, status=422)
-    await guest.login(ADMIN, 401)
-    with Session(directory.engine) as db:
-        previous_account = db.get_one(Account, 3)
-        assert previous_account.status == "disabled"
-        assert previous_account.normalized_email == ADMIN
-        assert db.get_one(AccountToken, previous).revoked_at
-        assert db.get_one(Account, unrelated).status == "pending_activation"
-        assert db.get_one(AccountToken, digest(ordinary_link.split("=")[1])).revoked_at is None
-        event = db.scalars(
-            select(AccountEvent).where(AccountEvent.kind == "recovery_superseded")
-        ).one()
-        assert event.account_id == previous_account.id and event.actor_id is None
-        assert (
-            event.run_id
-            == db.scalars(
-                select(AccountEvent.run_id).where(
-                    AccountEvent.kind == "recover_super_admin", AccountEvent.account_id == 4
-                )
-            ).one()
-        )
-    await guest.http.aclose()
-
-
 async def test_expired_records_retained_for_seven_days(
     owner: Browser, remote: Directory, directory: DirectorySync
 ) -> None:
@@ -583,7 +489,7 @@ async def test_expired_records_retained_for_seven_days(
             clock=lambda: remote.now,
         )
         await bootstrap(other, UUID(int=1), email=OWNER)
-        link = await deliver(other, "activation", UUID(int=1), OWNER, ORIGIN)
+        link = await deliver(other, UUID(int=1), OWNER, ORIGIN)
         other_session = digest(await Authentication(other, ORIGIN).prepare(""))
     with Session(directory.engine) as db:
         history = list(db.scalars(select(AccountEvent.id).order_by(AccountEvent.id)))

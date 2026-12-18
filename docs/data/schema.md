@@ -60,9 +60,9 @@ source_of_truth: "domain-model.md"
 
 ## M1-02 会话和链接
 
-[迁移 0005](../../apps/server/migrations/versions/0005_会话与一次性链接.py)保留原账户和邮箱记录，扩展邮箱事件类型。超管换绑记为 `rebound`，部署恢复新建账户记为 `recovered`。
+[迁移 0005](../../apps/server/migrations/versions/0005_会话与一次性链接.py)保留原账户和邮箱记录，扩展邮箱事件类型。控制台超管换绑记为 `rebound`。部署端重新设置时新建账户或变更登录邮箱记为 `recovered`，邮箱未变时不重复记录。
 
-[部署端重新设置超管](../architecture/decisions/ADR-0006-super-admin-reset.md)设计沿用现有表。目标账户的角色、登录邮箱、密码哈希与 `active` 状态在同一事务生效。已有账户递增会话版本并撤销原会话和链接。记录操作及邮箱变动，不签发新令牌。
+[部署端重新设置超管](../architecture/decisions/ADR-0006-super-admin-reset.md)沿用现有表。目标账户直接置为 `active`，角色、邮箱、密码哈希和操作记录 `reset_super_admin` 同时生效。换人时，原账户置为 `disabled` 并记 `recovery_superseded`。受影响的已有账户递增会话版本并撤销旧会话和未消费链接，不签发新令牌。以上操作及邮箱事件使用相同的目录轮次和时间，操作者为空，同一事务提交。目录发布独立提交的撤权仍记为 `directory_disabled`。
 
 | 表 | 约束与用途 |
 | --- | --- |

@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-18"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -27,6 +27,8 @@ source_of_truth: "../architecture/system-overview.md"
 [M1-01 初始化命令](deployment.md#首次部署)复用企业联调的[配置读取逻辑](../../apps/server/app/integrations/codebuddy/enterprise.py)。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[账户设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
 
 M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。未提供时仅开放服务状态，账户入口返回 503。启用时还须设置 `CODEBUDDY_PUBLIC_ORIGIN`，值为浏览器实际访问的 HTTPS 来源，含非默认端口，省略路径。启动和部署端交付使用同一规则规范化来源，转换主机名并省略默认端口，拒绝空端口、非数字及超出 1–65535 范围的端口。签发链接和验证 Origin 均使用规范化结果。只有在 localhost 和 127.0.0.1 开发时允许 HTTP，Cookie 仍使用 Secure。入口代理须保留 Origin，只信任已配置代理转发的客户端地址，访问日志排除查询串、请求体、Cookie 和令牌。
+
+[重新设置超管](deployment.md#部署端交付与恢复)复用初始化命令的 `CODEBUDDY_DATA_DIR` 和 `--env-file`，无需 `CODEBUDDY_PUBLIC_ORIGIN`。成员 UUID、登录邮箱和两次新密码均从终端隐藏输入，命令不从环境变量或文件读取这些值。
 
 ## 运行参数
 

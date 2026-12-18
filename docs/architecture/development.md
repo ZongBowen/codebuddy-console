@@ -180,8 +180,11 @@ uv run --locked pytest -q tests/test_directory.py tests/test_directory_migration
 
 ```bash
 uv run --locked python -m scripts.deliver_admin --help
-uv run --locked pytest -q tests/test_auth.py tests/test_accounts.py tests/test_account_migration.py tests/test_web.py
+uv run --locked python -m scripts.reset_super_admin --help
+uv run --locked pytest -q tests/test_reset_super_admin.py tests/test_auth.py tests/test_accounts.py tests/test_account_migration.py tests/test_web.py
 ```
+
+[部署端账户服务](../../apps/server/app/accounts/deployment.py)复核本轮目录和目标身份。首次激活交付链接，[重新设置超管](decisions/ADR-0006-super-admin-reset.md)直接写入新凭据。[专项测试](../../apps/server/tests/test_reset_super_admin.py)用模拟终端、两页成员目录和本地认证接口验证输入保护、登录、换人、撤销、企业隔离和审计失败回滚。
 
 从仓库根目录按 [M0-04](#m0-04-契约和前端构建) 安装依赖并更新契约后，执行以下命令。浏览器用例临时生成登录密码，[测试服务](../../apps/server/scripts/serve_test.py)绑定随机回环端口，模拟首次手动同步中断、再次同步确认离开。登录页位于 `/login`，服务状态页仍位于 `/`。
 

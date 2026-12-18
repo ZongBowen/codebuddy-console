@@ -40,15 +40,17 @@ source_of_truth: "../architecture/system-overview.md"
 
 **首次激活。** [交付命令](../../apps/server/scripts/deliver_admin.py)须提供 `CODEBUDDY_PUBLIC_ORIGIN`。初始化后尚无可用超管时，执行 `.venv/bin/python -m scripts.deliver_admin activation --env-file /path/to/enterprise.env`，将文件路径替换为部署路径。链接仅在控制终端展示一次。按[人工交付](../product/workflows/accounts.md#初始化和人工交付)私聊发送给本人，重启服务后由本人设置密码。
 
-**重新设置超管（已确认设计，待实施）。** [M1-02 变更](../../specs/m1/tasks.md#m1-02-变更超管重新设置)拟提供 `scripts.reset_super_admin`。现有 `deliver_admin reset` 和 `deliver_admin recover` 只交付链接，不能直接设置密码。新命令将统一替代这两项操作。
+**重新设置超管。** 已初始化企业的唯一超管忘密、离职或换人，统一执行[重新设置命令](../../apps/server/scripts/reset_super_admin.py)。旧版 `deliver_admin reset` 和 `deliver_admin recover` 已移除。首次部署仍按上面的初始化与首次激活流程操作。
 
-在现有 `recover` 流程中，若上一名接任人仍待激活，改选成功时会停用原接任账户并撤销其链接，按同一同步轮次记录 `recovery_superseded` 和新接任事件。日常 P4 开通的其他账户不受影响。改选失败时保留原接任资格，完整同步确认的禁用或离开仍生效。
+```bash
+.venv/bin/python -m scripts.reset_super_admin --env-file /path/to/enterprise.env
+```
 
-统一命令实施后的操作步骤如下。
+1. 将示例路径换成受控企业配置文件路径。每次按提示隐藏输入目标成员 UUID、登录邮箱、新密码和确认密码。密码为 12 至 256 个字符。禁止通过参数、环境变量、文件或聊天消息传递密码。无法关闭回显时命令中止。
+2. 命令从首页完整同步，核验企业、成员资格和邮箱占用。若有多名可用超管，请由在任超管通过控制台管理账户。若已无可用超管，仍可按 UUID 指定在册且启用的成员。其他账户占用的邮箱不能使用，包括原超管的地址。
+3. 成功后无需交付链接，启动服务后由本人用新凭据登录。复核超管权限、旧会话和旧链接失效，并按同步轮次核对[账户和邮箱记录](../data/schema.md#m1-02-会话和链接)。换人时确认原账户已停用，成员绑定、归属和历史保留。
 
-1. 在已初始化的企业中，每次都在终端隐藏输入目标 UUID、登录邮箱、新密码和确认密码，无需选择忘密或换人。禁止将密码写进命令行参数、配置文件或日志。
-2. 确认目标属于本企业、在册且启用，邮箱有效且未被其他账户占用。设置成功后不输出链接或密码。
-3. 重启服务后核对新凭据登录、超管权限、旧会话和旧链接撤销情况及操作记录。换人时还须确认原超管账户已停用，历史记录仍可追溯。失败时按[故障处置](incident-runbook.md#定位故障)核对目录与输入。
+换人成功也会撤销旧版部署端尚未激活的接任资格及链接，其他日常 P4 开通的账户不受影响。重新设置失败时账户变更和审计一起回滚。完整同步已经确认的禁用或离开仍生效。按[故障处置](incident-runbook.md#定位故障)核对后再操作。
 
 ## 发布
 

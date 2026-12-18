@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 import {
@@ -12,6 +12,28 @@ import {
 } from "./helpers";
 
 const admin = "admin@example.com";
+
+test("A20 登录框允许 256 个 Unicode 码点，超长时拒绝提交且不截断", async ({
+  page,
+}) => {
+  await page.goto(url());
+  const input = page.getByLabel("密码", { exact: true });
+  await fillPassword(
+    input,
+    randomBytes(192).toString("base64url").slice(0, 255),
+  );
+  // setRangeText 会绕过 maxLength，最后一个码点用浏览器实际插入。
+  await page.keyboard.insertText("🔐");
+  const state = () =>
+    input.evaluate((el: HTMLInputElement) => ({
+      length: Array.from(el.value).length,
+      valid: el.validity.valid,
+    }));
+  expect(await state()).toEqual({ length: 256, valid: true });
+  await page.keyboard.insertText("🔐");
+  expect(await state()).toEqual({ length: 257, valid: false });
+});
+
 test("A02–A04 两种角色、交付、换绑、重置、停用与目录撤权", async ({
   page,
   browser,
@@ -29,7 +51,7 @@ test("A02–A04 两种角色、交付、换绑、重置、停用与目录撤权"
   await page.getByLabel("登录邮箱").fill(admin);
   await button(page, "确认开通").click();
   const guest = await browser.newPage();
-  const first = randomUUID();
+  const first = randomUUID().slice(0, 11) + "🔐";
   const firstLink = await handoff(page, admin);
   await setPassword(guest, firstLink, admin, first);
   await openLink(guest, firstLink);
@@ -59,7 +81,7 @@ test("A02–A04 两种角色、交付、换绑、重置、停用与目录撤权"
   await button(page, "搜索").click();
   await expect(page.getByText("共 1 人")).toBeVisible();
   const receiver = await browser.newPage();
-  const next = randomUUID();
+  const next = randomBytes(192).toString("base64url").slice(0, 255) + "🔐";
   await setPassword(
     receiver,
     await handoff(page, newEmail, true),
@@ -74,7 +96,12 @@ test("A02–A04 两种角色、交付、换绑、重置、停用与目录撤权"
   await login(receiver, newEmail, next, "个人设置");
   await button(receiver, "个人设置").click();
   await fillPassword(receiver.getByLabel("当前密码"), next);
-  await fillPassword(receiver.getByLabel("新密码"), first);
+  const newPassword = receiver.getByLabel("新密码");
+  await fillPassword(newPassword, first.slice(1));
+  expect(
+    await newPassword.evaluate((el: HTMLInputElement) => el.validity.valid),
+  ).toBe(false);
+  await fillPassword(newPassword, first);
   await button(receiver, "修改密码").click();
   await login(receiver, newEmail, first, "个人设置");
   const updated = page.getByRole("row").filter({ hasText: newEmail });

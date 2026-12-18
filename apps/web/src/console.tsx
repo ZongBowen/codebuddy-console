@@ -43,18 +43,20 @@ function readFragment() {
   }
 }
 
-function Password({ current = false }: { current?: boolean }) {
+function Password({ kind = "new" }: { kind?: "login" | "current" | "new" }) {
+  const label = { login: "密码", current: "当前密码", new: "新密码" }[kind];
+  // HTML pattern 按 Unicode 码点匹配。maxLength 按 UTF-16 码元截断，可能丢失合法密码的末尾。
   return (
     <label>
-      {current ? "当前密码" : "新密码"}
+      {label}
       <input
         type="password"
-        name={current ? "currentPassword" : "password"}
+        name={kind === "current" ? "currentPassword" : "password"}
         required
-        autoComplete={current ? "current-password" : "new-password"}
-        minLength={current ? 1 : 12}
-        maxLength={256}
-        placeholder={current ? "输入当前密码" : "至少 12 个字符"}
+        autoComplete={kind === "new" ? "new-password" : "current-password"}
+        pattern={kind === "new" ? "[\\s\\S]{12,256}" : "[\\s\\S]{1,256}"}
+        title={kind === "new" ? "请输入 12 至 256 个字符" : "最多 256 个字符"}
+        placeholder={kind === "new" ? "至少 12 个字符" : `输入${label}`}
       />
     </label>
   );
@@ -232,19 +234,7 @@ function Session() {
                 <small>设置成功后，此浏览器的当前登录会话将退出。</small>
               </>
             ) : (
-              !forgot && (
-                <label>
-                  密码
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    maxLength={256}
-                    placeholder="输入密码"
-                  />
-                </label>
-              )
+              !forgot && <Password kind="login" />
             )}
             {notice && (
               <p className="info" role="status">
@@ -449,7 +439,7 @@ function Personal({ profile, signOut }: WorkspaceProps) {
           );
         }}
       >
-        <Password current />
+        <Password kind="current" />
         <Password />
         <Feedback error={action.error} />
         <button disabled={action.busy} className="primary">

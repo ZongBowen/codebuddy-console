@@ -104,7 +104,7 @@ source_of_truth: "domain-model.md"
 | --- | --- |
 | `id` | 本地整数主键，另设 `UNIQUE (enterprise_id, id)` 供明细引用 |
 | `enterprise_id`、`member_id` | 同企业复合外键引用成员，按上游 `userId` 解析本地成员 ID |
-| `usage_date` | 企业时区自然日，使用 `YYYY-MM-DD`。约束 `UNIQUE (enterprise_id, member_id, usage_date)` |
+| `usage_date` | 企业时区自然日，使用 `YYYY-MM-DD`。E1 取北京时间日期。约束 `UNIQUE (enterprise_id, member_id, usage_date)` |
 | `event_count`、`total_consumed` | 当日所属明细的实际行数和十进制合计。行数为非负整数，合计存固定 8 位小数的十进制文本，均无默认值 |
 | `collected_at`、`evidence` | UTC 采集时间和完整性或零值依据。记录依据类型及适用接入配置，禁止存原始响应或游标 |
 
@@ -121,7 +121,9 @@ source_of_truth: "domain-model.md"
 | `creditConsumed` | `credit_consumed` | 非空，[固定 8 位小数](#时间与精度)，缺失或无效不得补零 |
 | `recordId`、`requestId`、`eventId` | `record_id`、`request_id`、`event_id` | 明细行的标识可重复，`requestId` 取自行内，不能用响应外层请求号替代 |
 | `eventType`、`messageId`、`triggerId` | `event_type`、`message_id`、`trigger_id` | 保留事件类型及消息和触发标识 |
-| `principalType`、`consumptionType`、`packageId` | `principal_type`、`consumption_type`、`package_id` | 按 [C3](../contracts/codebuddy-integration.md#c3-成员用量明细) 核实主体和计费范围，无法判断时整次失败 |
+| `principalType` | `principal_type` | 按 [C3 计费口径](../contracts/codebuddy-integration.md#e1-m2-00-05-计费口径) 仅保存目标成员的 `user` 事件，排除 `app`，主体缺失或未知时整次失败 |
+| `consumptionType` | `consumption_type` | 保留消耗类型，不用于筛选成员用量 |
+| `packageId` | `package_id` | 仅保留来源字段，不用于判断归属、筛选或计算用量 |
 | `modelName`、`client`、`clientId` | `model_name`、`client`、`client_id` | 保留模型、客户端及应用标识 |
 | `appName`、`appType`、`instanceId` | `app_name`、`app_type`、`instance_id` | 保留企业实测的应用和实例信息 |
 | `oneidUserId`、`oneidUnionId`、`oneidAliasId`、`oneidUsername` | `oneid_user_id`、`oneid_union_id`、`oneid_alias_id`、`oneid_username` | 保留 OneID 来源字段，不用于账户绑定 |
@@ -133,12 +135,12 @@ source_of_truth: "domain-model.md"
 | --- | --- |
 | `id` | 本地自增整数主键，不按上游标识、内容或哈希建立唯一约束 |
 | `enterprise_id`、`coverage_id` | 非空复合外键引用 `usage_day_coverage (enterprise_id, id)`，由覆盖确定成员和日期 |
-| `usage_time` | 非空，按核实的时区与时间精度把 `usageTime` 转为 UTC。建立 `(coverage_id, usage_time)` 索引 |
+| `usage_time` | 非空，按 [E1 约定](../contracts/codebuddy-integration.md#e1-m2-00-03-日内与跨零点边界)将无时区的 `usageTime` 从北京时间转为 UTC，保留秒位。建立 `(coverage_id, usage_time)` 索引 |
 | `missing_fields` | 非空 JSON 数组文本，列出该行未返回的可选顶层字段名，全部返回时为 `[]`。缺失与显式 `null` 均存 SQL `NULL`，只有缺失的字段列入数组。空字符串原样保留 |
 
 仅允许可选字段为空或缺失。部门对象内部按原键保留缺失、`null` 和空字符串的区别。公开定义中可选的 `projectId`、`sessionId` 未出现在本次样本，暂不设列。后续新增字段按 [C3](../contracts/codebuddy-integration.md#c3-成员用量明细) 复核后再调整映射。响应外层字段、游标、凭据和未核对的扩展属性不落库。
 
-先按权限确定目标，用第一条查询逐人核对所需日期。整日直接使用日合计。首尾不足整日时，针对对应覆盖使用第二条查询，按原请求的 UTC 半开区间过滤。对同一时段只取其中一种结果。应用层用十进制求和，避免 SQLite 把文本转成浮点数。
+先按权限确定目标，用第一条查询逐人核对所需日期。整日直接使用日合计。首尾不足整日时，针对对应覆盖使用第二条查询，将[实际统计区间](../product/workflows/usage.md#时间和人员范围)的整分钟边界转为 UTC，按半开区间过滤。保留每笔事件，不建分钟汇总表。对同一时段只取其中一种结果。应用层用十进制求和，避免 SQLite 把文本转成浮点数。
 
 ```sql
 SELECT id, usage_date, event_count, total_consumed, collected_at, evidence

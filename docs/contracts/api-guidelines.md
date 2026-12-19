@@ -113,7 +113,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 ## 用量查询示例
 
-创建用量查询时选择 `cycleId`，或同时传入 `startAt` 和 `endExclusive`，两种方式互斥。省略成员筛选时使用当前授权范围，显式空数组表示空集合。以下为 `POST /api/v1/usage/queries` 的示例。
+创建用量查询时选择 `cycleId`，或同时传入 `startAt` 和 `endExclusive`，两种方式互斥。自定义起止须带时区且对齐整分钟，拒绝非零秒或非零小数秒。按[完整分钟规则](../product/workflows/usage.md#时间和人员范围)截断后若没有可统计的分钟，直接提示，不创建任务。省略成员筛选时使用当前授权范围，显式空数组表示空集合。以下为 `POST /api/v1/usage/queries` 的示例。
 
 ```json
 {

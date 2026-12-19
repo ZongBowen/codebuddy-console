@@ -16,7 +16,7 @@ source_of_truth: "../architecture/system-overview.md"
 | --- | --- | --- |
 | 企业标识与服务地址 | 企业标识必填。标准服务基址见[上游接入](../contracts/codebuddy-integration.md) | 部署配置限定地址，核对企业版本 |
 | 企业凭据 | 无默认值，只记录凭据引用 | 部署环境或受控文件注入，凭据与企业标识配套 |
-| 企业时区 | `Asia/Shanghai` | 企业配置，影响整日区间转换 |
+| 企业时区 | `Asia/Shanghai` | [E1 用量时间约定](../contracts/codebuddy-integration.md#e1-m2-00-03-日内与跨零点边界)采用北京时间，适用于请求边界、无时区明细解析和自然日划分 |
 | 运行环境 | Linux、systemd、uv，内部 HTTPS 入口，单个 Uvicorn worker | [服务部署与发布](deployment.md#运行环境) |
 | 账户通知 | 首版无需 SMTP 配置，邮箱用作登录标识 | [初始化和人工交付](../product/workflows/accounts.md#初始化和人工交付) |
 | 数据目录 | `CODEBUDDY_DATA_DIR` 必填，指向版本目录外的本地持久化绝对路径。目录锁和 `console.sqlite3` 使用解析符号链接和 `..` 后的同一实际目录。首次升级可创建目录 | 迁移进程和服务进程使用同一环境变量 |

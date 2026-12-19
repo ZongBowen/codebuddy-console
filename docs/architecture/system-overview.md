@@ -71,6 +71,7 @@ flowchart LR
 | [ADR-0010](decisions/ADR-0010-usage-by-date.md) | 原区间合计方案，已由 ADR-0011 替代 |
 | [ADR-0011](decisions/ADR-0011-usage-events.md) | 原事件覆盖方案，已由 ADR-0012 替代 |
 | [ADR-0012](decisions/ADR-0012-usage-day-coverage.md) | 按成员自然日采集、永久复用历史用量，保留逐条计量明细 |
+| [ADR-0013](decisions/ADR-0013-usage-event-fields.md) | 历史用量事件按实测字段保存，固定 8 位小数并拒绝精度损失 |
 
 影响多个模块且切换成本高的选择按[决策模板](decisions/template.md)记录。
 

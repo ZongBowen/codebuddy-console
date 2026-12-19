@@ -94,7 +94,7 @@ source_of_truth: "domain-model.md"
 
 ## M2 用量查询与历史明细
 
-截至迁移 `0007` 尚无用量持久化表。以下为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。上游字段映射、时间精度和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
+截至迁移 `0007` 尚无用量持久化表。以下为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。历史事件字段和数值精度按 [ADR-0013](../architecture/decisions/ADR-0013-usage-event-fields.md) 设计。时间语义、计费规则和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
 
 ### 每日完整覆盖
 
@@ -105,23 +105,38 @@ source_of_truth: "domain-model.md"
 | `id` | 本地整数主键，另设 `UNIQUE (enterprise_id, id)` 供明细引用 |
 | `enterprise_id`、`member_id` | 同企业复合外键引用成员，按上游 `userId` 解析本地成员 ID |
 | `usage_date` | 企业时区自然日，使用 `YYYY-MM-DD`。约束 `UNIQUE (enterprise_id, member_id, usage_date)` |
-| `event_count`、`total_consumed` | 当日所属明细的实际行数和十进制合计。行数为非负整数，合计存十进制文本，均无默认值 |
+| `event_count`、`total_consumed` | 当日所属明细的实际行数和十进制合计。行数为非负整数，合计存固定 8 位小数的十进制文本，均无默认值 |
 | `collected_at`、`evidence` | UTC 采集时间和完整性或零值依据。记录依据类型及适用接入配置，禁止存原始响应或游标 |
 
 写入前核对条数、合计和每行的本地日期。已确认无事件的零用量日保留一条覆盖，条数和合计均为零，无子行。有零消耗明细时仍按实际条数保留。缺少覆盖记录表示尚未完整采集，不能按零统计。
 
 ### 历史用量事件
 
-`usage_events` 每行对应上游 `/usage/members/detail` 中一条纳入计费口径的明细。同一覆盖允许多行内容完全相同。
+`usage_events` 每行对应 `POST /usage/members/detail` 返回的一条纳入计费的 `items[]`。同一覆盖允许多行内容完全相同。按 [E1 实测](../contracts/codebuddy-integration.md#e1-m2-00-00-明细请求与响应)映射以下 25 个顶层字段，表中每行按顺序一一对应。除特别说明外，来源值均按文本保存。
 
-| 字段 | 来源与约束 |
+| 上游字段 | 事件列 | 约束与用途 |
+| --- | --- | --- |
+| `userId`、`userName` | `user_id`、`user_name` | 来源 UUID 必填，须匹配覆盖对应的同企业成员。姓名只反映事件采集时的上游返回 |
+| `usageTime` | `usage_time_raw` | 保留非空来源文本，另生成用于时间筛选的 `usage_time` |
+| `creditConsumed` | `credit_consumed` | 非空，[固定 8 位小数](#时间与精度)，缺失或无效不得补零 |
+| `recordId`、`requestId`、`eventId` | `record_id`、`request_id`、`event_id` | 明细行的标识可重复，`requestId` 取自行内，不能用响应外层请求号替代 |
+| `eventType`、`messageId`、`triggerId` | `event_type`、`message_id`、`trigger_id` | 保留事件类型及消息和触发标识 |
+| `principalType`、`consumptionType`、`packageId` | `principal_type`、`consumption_type`、`package_id` | 按 [C3](../contracts/codebuddy-integration.md#c3-成员用量明细) 核实主体和计费范围，无法判断时整次失败 |
+| `modelName`、`client`、`clientId` | `model_name`、`client`、`client_id` | 保留模型、客户端及应用标识 |
+| `appName`、`appType`、`instanceId` | `app_name`、`app_type`、`instance_id` | 保留企业实测的应用和实例信息 |
+| `oneidUserId`、`oneidUnionId`、`oneidAliasId`、`oneidUsername` | `oneid_user_id`、`oneid_union_id`、`oneid_alias_id`、`oneid_username` | 保留 OneID 来源字段，不用于账户绑定 |
+| `departmentId`、`departmentInfo` | `department_id`、`department_info` | 上游部门标识及可空的 JSON 对象文本。保留对象内的 `departmentId`、`departmentName`、`displayName`、`fullPath`、`parentId`，不关联本地研发处 |
+
+事件表还包含以下本地字段。分页响应整体不入库。
+
+| 本地字段 | 约束与用途 |
 | --- | --- |
 | `id` | 本地自增整数主键，不按上游标识、内容或哈希建立唯一约束 |
 | `enterprise_id`、`coverage_id` | 非空复合外键引用 `usage_day_coverage (enterprise_id, id)`，由覆盖确定成员和日期 |
-| `record_id`、`request_id`、`event_id` | 保留上游提供的 `recordId`、`items[].requestId` 和可选 `eventId`，仅供对账 |
-| `usage_time` | 非空，按核实的时区与精度把 `usageTime` 转为 UTC。建立 `(coverage_id, usage_time)` 索引 |
-| `credit_consumed` | 非空，单条 `creditConsumed` 存十进制文本，保留原有效精度 |
-| `event_type`、`consumption_type`、`model_name`、`client`、`package_id` | 保留上游提供的事件类型、消耗类型、模型、客户端和加量包标识 |
+| `usage_time` | 非空，按核实的时区与时间精度把 `usageTime` 转为 UTC。建立 `(coverage_id, usage_time)` 索引 |
+| `missing_fields` | 非空 JSON 数组文本，列出该行未返回的可选顶层字段名，全部返回时为 `[]`。缺失与显式 `null` 均存 SQL `NULL`，只有缺失的字段列入数组。空字符串原样保留 |
+
+仅允许可选字段为空或缺失。部门对象内部按原键保留缺失、`null` 和空字符串的区别。公开定义中可选的 `projectId`、`sessionId` 未出现在本次样本，暂不设列。后续新增字段按 [C3](../contracts/codebuddy-integration.md#c3-成员用量明细) 复核后再调整映射。响应外层字段、游标、凭据和未核对的扩展属性不落库。
 
 先按权限确定目标，用第一条查询逐人核对所需日期。整日直接使用日合计。首尾不足整日时，针对对应覆盖使用第二条查询，按原请求的 UTC 半开区间过滤。对同一时段只取其中一种结果。应用层用十进制求和，避免 SQLite 把文本转成浮点数。
 
@@ -160,7 +175,7 @@ ORDER BY e.usage_time, e.id;
 | 登录邮箱 | 本地账户的登录邮箱及规范化值必填 | 按[开通与邮箱](../product/workflows/accounts.md#开通与邮箱)校验，未开通成员无需邮箱 |
 | `sessions.account_id`、密码哈希 | 匿名会话的账户引用、激活前的哈希可空 | 登录与激活按[认证流程](../security/authentication.md)赋值 |
 | `department_assignments` | `member_id`、`valid_from` 非空。`department_id`、`valid_to` 可空 | 新开放区间的 `valid_to` 为 `NULL`，结束时严格晚于起点 |
-| `usage_events.credit_consumed` | 单条消耗量为非空十进制文本，所属覆盖非空 | 无默认值，按十进制解析，缺失不能补零 |
+| `usage_events.credit_consumed` | 单条消耗量为非空的 8 位小数文本，所属覆盖非空 | 无默认值，按十进制解析，缺失不能补零 |
 | 限额和发送意图 | 有限额度为整数，其他情况保留类型。发送意图在写前落库 | 数值范围按[上游接入](../contracts/codebuddy-integration.md)校验。回查时间和结果独立记录 |
 | `quota_operation_items` | `member_id` 非空，`released_at` 允许空 | 建立占用时为空，释放条件见[中断与复核](../product/workflows/quota-adjustment.md#中断与复核) |
 
@@ -182,7 +197,9 @@ WHERE released_at IS NULL;
 
 ## 时间与精度
 
-时间统一存 UTC 固定精度文本。消耗量从上游 JSON 数值直接解析为 `Decimal`，规范化为十进制文本存储，按数值求和、排序后分页，显示时统一舍入。有限额度用整数和范围约束，不限量显式记录类型。
+用于筛选和比较的时刻统一存 UTC 固定精度文本。消耗量从上游 JSON 数值直接解析为 `Decimal`，按数值求和、排序后分页，显示时统一舍入。有限额度用整数和范围约束，不限量显式记录类型。
+
+[历史事件和每日覆盖](#m2-用量查询与历史明细)使用 SQLite `TEXT`，以非负、非科学计数法、固定 8 位小数的形式存储。单笔先校验有限性和精度，`0.12` 保存为 `0.12000000`，`0.123456780` 保存为 `0.12345678`。若第 9 位或其后任一位非零，整次查询失败并提示“用量精度异常”，禁止截断或舍入。日合计按每笔精确值相加，已确认零用量存 `0.00000000`。不对上游汇总 `totalUsed` 预先量化。
 
 ## 事务
 

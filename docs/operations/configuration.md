@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-21"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -39,7 +39,7 @@ M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。
 | 激活与重置链接有效期 | 24 小时 | 账户配置，实际消费见[激活与重置](../security/authentication.md#激活与重置) |
 | 会话空闲和绝对期限 | 空闲 30 分钟、最长 12 小时，匿名 15 分钟 | [认证实现](../../apps/server/app/accounts/auth.py)的模拟验证值，部署前复核 |
 | 认证限流 | 每分钟每个规范化邮箱 8 次登录，每来源 90 次写入与 CSRF 请求合计 | 单实例内存计数，重启清空。部署前结合代理和使用人数复核 |
-| 历史用量确认时间 | 企业时区次日 03:00，待验证。00:00 表示无需等待 | M2 拟议参数，按[查询创建时刻](../product/workflows/usage.md#本地读取与刷新)判断能否首次永久保存。由接入与产品维护者依据 [C3 延迟入账观察](../contracts/codebuddy-integration.md#m2-00-明细接口验证清单)确定，调整不触发定时采集或已确认数据重写 |
+| 历史用量确认时间 | M2-00-09 暂缓，当前不新增固定等待时间或自动补报策略 | 供应方异步链路说明和 T+1 复测作为后续排查依据。若发现延迟入账、历史读数修订或对账回溯不一致，再依据 [C3 延迟入账观察](../contracts/codebuddy-integration.md#m2-00-明细接口验证清单)重新确定确认时间和补救方式 |
 | 调额预览有效期 | 10 分钟 | 调额配置，适用于[首次确认](../product/workflows/quota-adjustment.md#预览和确认) |
 | 调额任务排队时限 | 10 分钟（已确认） | 从首次确认入队起独立计时，仅约束[尚未开始的任务](../product/workflows/quota-adjustment.md#执行时限) |
 | 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |

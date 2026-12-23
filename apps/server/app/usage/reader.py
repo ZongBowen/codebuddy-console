@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from decimal import Decimal, localcontext
@@ -12,6 +12,17 @@ from app.integrations.codebuddy.usage import CycleData, MemberReading, QueryPage
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def exact_sum(values: Collection[Decimal]) -> Decimal:
+    """默认 28 位精度可能舍掉小额用量。覆盖所有有效数位并为加法进位留位。"""
+    if not values:
+        return Decimal(0)
+    highest = max(v.adjusted() for v in values)
+    lowest = min(v.adjusted() - len(v.as_tuple().digits) + 1 for v in values)
+    with localcontext() as context:
+        context.prec = max(context.prec, highest - lowest + 1 + len(str(len(values))))
+        return sum(values, Decimal(0))
 
 
 @dataclass(frozen=True)
@@ -75,14 +86,7 @@ class UsageResult:
     @property
     def obtained(self) -> Decimal | None:
         values = self.verified.values()
-        if not values:
-            return None if self.report.targets else Decimal(0)
-        # 默认 28 位精度可能舍掉小额用量。覆盖所有有效数位并为加法进位留位。
-        highest = max(v.adjusted() for v in values)
-        lowest = min(v.adjusted() - len(v.as_tuple().digits) + 1 for v in values)
-        with localcontext() as context:
-            context.prec = max(context.prec, highest - lowest + 1 + len(str(len(values))))
-            return sum(values, Decimal(0))
+        return None if not values and self.report.targets else exact_sum(values)
 
     @property
     def average(self) -> Decimal | None:

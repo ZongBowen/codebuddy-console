@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-22"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)和 [M1-03 研发处与调处](#m1-03-研发处与调处)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)和 [M2-00 明细与整日对账](#m2-00-明细与整日对账)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -206,6 +206,27 @@ pnpm --dir apps/web test:e2e departments.spec.ts
 ```
 
 [接口测试](../../apps/server/tests/test_departments.py)验证管理员仅能读取本人所在处，拒绝写入时不触发同步。并发用例在两名超管各自取得 SQLite 连接后放行写入。[浏览器测试](../../apps/web/e2e/departments.spec.ts)验证超管选人、冲突和刷新复核、降权预览、管理员只读、撤权后退出与重新授权。Playwright 为账户与研发处分别启动单实例服务，隔离数据和请求限流。核对旧库升级与快照恢复见[迁移测试](../../apps/server/tests/test_department_migration.py)。
+
+### M2-00 明细与整日对账
+
+从仓库根目录运行[明细和对账测试](../../apps/server/tests/test_usage_details.py)及 M0 回归。只读帮助和模拟测试均无需企业配置。
+
+```bash
+uv run --directory apps/server --locked python -m scripts.check_codebuddy --help
+PYTHONTZPATH="" uv run --directory apps/server --locked pytest -q tests/test_usage_details.py tests/test_usage.py tests/test_check_codebuddy.py tests/test_directory.py
+```
+
+仅在获授权的 E1 部署环境使用下列命令。先核对本次授权的企业、日期和成员。用 `C3_CONFIG` 和 `C3_MEMBERS_FILE` 指定[受控文件](../operations/configuration.md#部署输入)的绝对路径，`C3_DAY` 为已结束且零点仍在滚动 90 天内的北京时间日期，格式为 `YYYY-MM-DD`。
+
+```bash
+uv run --directory apps/server --locked python -m scripts.check_codebuddy \
+  --env-file "$C3_CONFIG" --profile e1-20261215 \
+  --detail-date "$C3_DAY" --members-file "$C3_MEMBERS_FILE"
+```
+
+两项明细参数都省略时执行 [M0-05](#m0-05-企业只读联调)，只提供一项时拒绝执行。明细模式只按名单请求这一天的 V2 明细和汇总，不读取目录、周期或限额，不连接业务库。未核对全量目录，输出中不公开请求号。
+
+按[逐人对账规则](../../specs/m2/spec.md#整日逐人对账)查看三组人数。退出码 0 表示全员可核实，金额差异仍按明细减汇总输出。非零时按失败原因检查名单、日期、分页及零值证据。向 [C3](../contracts/codebuddy-integration.md#企业联调记录)追加脱敏结论，模拟结果和企业证据分开记录。
 
 ### 后端检查与构建
 

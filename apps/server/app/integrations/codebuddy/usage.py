@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     AwareDatetime,
@@ -19,6 +20,7 @@ from pydantic.alias_generators import to_camel
 
 _SECOND = timedelta(seconds=1)
 _TIMESTAMP = TypeAdapter(AwareDatetime)
+SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,11 @@ class ReadProfile:
     daily_zone: tzinfo | None = None
     batch_per_page: bool = False
     legacy_unlimited: bool = False
+    e1_details: bool = False
+
+    @property
+    def detail_zone(self) -> tzinfo:
+        return SHANGHAI if self.e1_details else UTC
 
 
 @dataclass(frozen=True)
@@ -52,11 +59,11 @@ class TimeWindow:
         }
 
 
-def _boundary(value: str) -> datetime:
+def parse_timestamp(value: str) -> datetime:
     if not re.fullmatch(
         r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:[Zz]|[+-]\d\d:\d\d)", value, re.ASCII
     ):
-        raise ValueError("周期边界格式异常")
+        raise ValueError("带时区的整秒时间格式异常")
     return _TIMESTAMP.validate_python(value).astimezone(UTC)
 
 
@@ -74,9 +81,9 @@ class CycleData(BaseModel):
     def window(self) -> TimeWindow | None:
         if self.cycle_start == self.cycle_end == self.next_cycle_start == "":
             return None
-        start = _boundary(self.cycle_start)
-        end = _boundary(self.cycle_end)
-        next_start = _boundary(self.next_cycle_start)
+        start = parse_timestamp(self.cycle_start)
+        end = parse_timestamp(self.cycle_end)
+        next_start = parse_timestamp(self.next_cycle_start)
         if next_start - end != _SECOND:
             raise ValueError("周期末秒与下周期起点不相邻")
         return TimeWindow(start, next_start)
@@ -86,6 +93,19 @@ class CycleData(BaseModel):
 class MemberLimit:
     kind: Literal["limited", "unlimited", "unknown"]
     value: int | None = None
+
+
+def usage_amount(value: object) -> Decimal | None:
+    """仅接受从 JSON 数值直接解析出的非负消耗。"""
+    if type(value) is int:
+        value = Decimal(value)
+    if isinstance(value, Decimal) and value.is_finite():
+        if value.is_zero():
+            return Decimal(0)
+        # 上游声明为 double。拒绝超出其十进制指数范围的值，避免合计溢出或下溢。
+        if value > 0 and -324 <= value.adjusted() <= 308:
+            return value
+    return None
 
 
 class MemberReading(BaseModel):
@@ -116,15 +136,7 @@ class MemberReading(BaseModel):
     @field_validator("total_used", mode="before")
     @classmethod
     def read_usage(cls, value: object) -> Decimal | None:
-        if type(value) is int:
-            value = Decimal(value)
-        if isinstance(value, Decimal) and value.is_finite():
-            if value.is_zero():
-                return Decimal(0)
-            # 上游声明为 double。拒绝超出其十进制指数范围的值，避免合计溢出或下溢。
-            if value > 0 and -324 <= value.adjusted() <= 308:
-                return value
-        return None
+        return usage_amount(value)
 
 
 class QueryPage(BaseModel):

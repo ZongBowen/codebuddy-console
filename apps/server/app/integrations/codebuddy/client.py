@@ -1,6 +1,7 @@
 import asyncio
 import re
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from typing import Literal
@@ -9,11 +10,16 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, SecretStr
 
+from .details import MAX_PAGE_SIZE, DetailPage, MemberEvent
 from .members import PAGE_SIZE, MemberPage
 from .usage import CycleData, QueryPage, ReadProfile, TimeWindow
 
 type ReadPath = Literal[
-    "members", "usage/quota-cycle", "usage/members/query", "usage/members/limit-query"
+    "members",
+    "usage/quota-cycle",
+    "usage/members/query",
+    "usage/members/limit-query",
+    "usage/members/detail",
 ]
 
 
@@ -129,7 +135,10 @@ class CodeBuddyClient:
         *,
         params: dict[str, int] | None = None,
         payload: dict[str, object] | None = None,
+        before_request: Callable[[], None] | None = None,
     ) -> tuple[T, str | None]:
+        if before_request:
+            before_request()
         try:
             return await self._request(path, model, params=params, payload=payload)
         except CodeBuddyError as error:
@@ -139,6 +148,8 @@ class CodeBuddyClient:
             stop_batches = error.stop_batches
             await asyncio.sleep(error.retry_after)
         try:
+            if before_request:
+                before_request()
             return await self._request(path, model, params=params, payload=payload)
         except CodeBuddyError as retry_error:
             # 保留最后一次的错误和请求 ID，任一次要求停止时都不能继续下一批。
@@ -181,3 +192,64 @@ class CodeBuddyClient:
             window.parameters(end_inclusive=end_inclusive, zone=self.profile.daily_zone or UTC)
         )
         return await self._read("usage/members/query", QueryPage, payload=payload)
+
+    async def detail_page(
+        self,
+        user_ids: tuple[UUID, ...],
+        window: TimeWindow,
+        page_size: int,
+        page_token: str,
+        *,
+        clock: Callable[[], datetime],
+    ) -> tuple[DetailPage, str | None]:
+        if not user_ids or not 1 <= page_size <= MAX_PAGE_SIZE:
+            raise ValueError("明细成员或页大小无效")
+        zone = self.profile.detail_zone
+        start = window.start.astimezone(zone)
+        end = window.end_exclusive.astimezone(zone)
+        if start.second or end.second:
+            raise ValueError("明细区间须对齐整分钟")
+        if (end - timedelta(seconds=1)).date() - start.date() >= timedelta(days=31):
+            raise ValueError("明细单段最多覆盖 31 个日期")
+
+        def check_range() -> None:
+            # 退避期间也可能刚好越过滚动起点。
+            now = clock().astimezone(UTC)
+            if start < now - timedelta(days=90):
+                raise CodeBuddyError("明细起点超出滚动 90 天")
+            if end > now:
+                raise CodeBuddyError("明细区间尚未结束")
+
+        page, rid = await self._read(
+            "usage/members/detail",
+            DetailPage,
+            payload={
+                "version": 2,
+                "userIds": [str(uid) for uid in user_ids],
+                "timeRange": window.parameters(end_inclusive=True, zone=zone),
+                "pageSize": page_size,
+                "pageToken": page_token,
+            },
+            before_request=check_range,
+        )
+        if (
+            page.page_size != page_size
+            or page.total_count != len(page.items)
+            or len(page.items) > page_size
+        ):
+            raise CodeBuddyError("明细分页计数不符", rid)
+        if page.invalid_user_ids:
+            raise CodeBuddyError("明细包含无效成员", rid)
+        targets = set(user_ids)
+        for event in page.items:
+            if isinstance(event, MemberEvent):
+                if event.user_id not in targets:
+                    raise CodeBuddyError("明细包含批次外成员", rid)
+                if not start <= event.usage_time.utc < end:
+                    raise CodeBuddyError("明细时间超出请求区间", rid)
+        if "next_page_token" not in page.model_fields_set:
+            if not self.profile.e1_details or len(page.items) == page_size:
+                raise CodeBuddyError("明细缺少游标", rid)
+        elif page.next_page_token and not page.next_page_token.strip():
+            raise CodeBuddyError("明细游标无效", rid)
+        return page, rid

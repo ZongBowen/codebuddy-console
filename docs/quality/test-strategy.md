@@ -2,7 +2,7 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-23"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -18,6 +18,8 @@ source_of_truth: "../product/scope.md"
 - 持续集成检查文档链接、后端测试、构建、OpenAPI 兼容性、前端生成类型和从已发布版本升级。自动化测试使用模拟上游，企业联调结果单独记录。
 
 [M0-05 模拟联调](../../apps/server/tests/test_check_codebuddy.py)重放企业观察到的整日计量、页内计数、旧版不限量和虚构 UUID 占位行。检查配置解析失败时的零请求、混合批次读数变化、请求号回显成员 UUID 及缺少系统时区数据时的启动。真实联调仅从[部署端](../architecture/development.md#m0-05-企业只读联调)显式执行，证据按 [C1–C4](../contracts/codebuddy-integration.md#企业联调记录)记录。
+
+[M2-00 模拟联调](../../apps/server/tests/test_usage_details.py)覆盖 V2 分段、分批、游标、逐行计量、整日零值与逐人差额。按[开发指南](../architecture/development.md#m2-00-明细与整日对账)与 M0-05 一起回归，检查默认流程不调用明细，明细模式不扩大名单或日期。名单合法行后混入非法 UUID 或空行时检查脱敏行号和零请求。直调客户端核对 31 个日期边界。用持续返回不同游标的空页验证每段每批独立计数、上限页终止与超限失败。业务查询、历史表写入与看板验收仍由 M2-01 至 M2-03 覆盖。
 
 ## 权限回归
 

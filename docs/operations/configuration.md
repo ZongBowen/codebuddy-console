@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-21"
+last_reviewed: "2026-12-23"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -23,6 +23,10 @@ source_of_truth: "../architecture/system-overview.md"
 | 数据保留期限 | 业务历史长期保留，会话和链接过期满 7 天后清理 | [保留期限](../data/retention.md#保留期限) |
 
 [M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
+
+[M2-00 整日对账](../architecture/development.md#m2-00-明细与整日对账)复用上述配置。用 `--members-file` 指定本次授权的非空 UTF-8 文本文件，`--detail-date` 指定查询日，两项须同时提供。文件存放在仓库外，由部署端限制访问，不能将成员资料写入命令行或报告。
+
+每行一个成员 UUID，按 `8-4-4-4-12` 分组，用连字符分隔，只接受 ASCII 十六进制数字，字母可大写或小写。忽略行首尾空白，按首次出现顺序去重。允许正常的文件末尾换行。空行、纯空白行和格式错误均会中止对账，命令提示首个错误行号，不回显内容，也不请求上游。
 
 [M1-01 初始化命令](deployment.md#首次部署)复用企业联调的[配置读取逻辑](../../apps/server/app/integrations/codebuddy/enterprise.py)。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[账户设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
 

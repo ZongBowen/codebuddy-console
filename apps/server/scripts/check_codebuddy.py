@@ -1,30 +1,34 @@
-"""M0-05 部署端只读联调。仅在已授权的标准服务环境显式运行。"""
+"""M0-05 和 M2-00 部署端只读联调。仅在已授权的标准服务环境显式运行。"""
 
 import argparse
 import asyncio
 import logging
+import re
 from collections import Counter
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import httpx
 
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
-from app.integrations.codebuddy.usage import ReadProfile, TimeWindow
-from app.usage.reader import MemberReport, UsageReader
+from app.integrations.codebuddy.usage import SHANGHAI, ReadProfile, TimeWindow
+from app.usage.details import read_details
+from app.usage.reader import MemberReport, UsageReader, UsageResult, exact_sum
 
 DAY = timedelta(days=1)
-SHANGHAI = ZoneInfo("Asia/Shanghai")
+MEMBER_UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.ASCII | re.IGNORECASE)
 PROFILES = {
     "utc-exclusive": (ReadProfile(), False),
     "utc-inclusive": (ReadProfile(), True),
     "e1-20261215": (
-        ReadProfile(daily_zone=SHANGHAI, batch_per_page=True, legacy_unlimited=True),
+        ReadProfile(
+            daily_zone=SHANGHAI, batch_per_page=True, legacy_unlimited=True, e1_details=True
+        ),
         True,
     ),
 }
@@ -200,10 +204,101 @@ async def check(
     )
 
 
+def read_authorized_members(path: Path) -> tuple[UUID, ...]:
+    targets: dict[UUID, None] = {}
+    with path.open(encoding="utf-8") as stream:
+        for number, line in enumerate(stream, start=1):
+            value = line.strip()
+            # UUID() 也能接受含下划线的数字，先核对原文，避免改变授权目标。
+            if not MEMBER_UUID.fullmatch(value):
+                raise CodeBuddyError(f"授权名单第 {number} 行为空或 UUID 格式无效")
+            targets[UUID(value)] = None
+    if not targets:
+        raise CodeBuddyError("授权名单为空")
+    return tuple(targets)
+
+
+async def check_details(
+    client: CodeBuddyClient,
+    day: str,
+    members_file: Path,
+    clock: Callable[[], datetime],
+) -> bool:
+    # 明细模式只访问授权名单，不读全员目录，也不公开任何请求号。
+    selected = date.fromisoformat(day)
+    if not client.profile.e1_details or selected.isoformat() != day:
+        raise ValueError
+    start = datetime.combine(selected, time.min, SHANGHAI)
+    window = TimeWindow(start, start + DAY)
+    targets = read_authorized_members(members_file)
+    try:
+        details = await read_details(client, targets, window, page_size=200, clock=clock)
+        print(
+            f"C3 明细页数={len(details.page_counts)} 返回行数={sum(details.page_counts)} "
+            f"成员行数={len(details.events)}"
+        )
+        summary = await UsageReader(client, end_inclusive=True, clock=clock).usage(targets, window)
+        if summary.window != window:
+            raise CodeBuddyError("汇总与明细区间不符")
+    except CodeBuddyError:
+        print(f"C3 目标={len(targets)} 一致=0 差异=0 无法核实={len(targets)}")
+        raise
+    return summarize_details(details.totals(), summary)
+
+
+def summarize_details(totals: dict[UUID, Decimal], summary: UsageResult) -> bool:
+    """按同一历史整日逐人核实，输出无身份信息的差额统计。"""
+    report = summary.report
+    targets = report.targets
+    failures: dict[UUID, str] = {}
+    for batch in report.batches:
+        if batch.error:
+            failures.update(dict.fromkeys(batch.user_ids, batch.error))
+    readings = summary.verified
+    differences: list[Decimal] = []
+    reasons: Counter[str] = Counter()
+    matched = 0
+    for uid in targets:
+        if uid in failures:
+            reasons[failures[uid]] += 1
+        elif uid in report.invalid_ids:
+            reasons["无效成员"] += 1
+        elif uid not in readings:
+            reasons["汇总缺失或无效"] += 1
+        elif uid not in totals:
+            if readings[uid] == 0:
+                matched += 1
+            else:
+                reasons["无事件且汇总非零"] += 1
+        else:
+            delta = exact_sum((totals[uid], readings[uid].copy_negate()))
+            if delta:
+                differences.append(delta)
+            else:
+                matched += 1
+
+    print(
+        f"C3 目标={len(targets)} 一致={matched} 差异={len(differences)} 无法核实={reasons.total()}"
+    )
+    if differences:
+        absolute = [value.copy_abs() for value in differences]
+        higher = sum(value > 0 for value in differences)
+        print(
+            f"明细偏高={higher} 偏低={len(differences) - higher} "
+            f"净差额={exact_sum(differences):+f} 绝对差额合计={exact_sum(absolute):f} "
+            f"最大个人绝对差额={max(absolute):f} Credits"
+        )
+    for reason, count in reasons.items():
+        print(f"无法核实 {reason}={count}")
+    return not reasons
+
+
 async def run(
     config: Path,
     *,
     profile: str,
+    detail_date: str | None = None,
+    members_file: Path | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
@@ -214,21 +309,39 @@ async def run(
         rules, inclusive = PROFILES[profile]
         async with enterprise_client(config, transport=transport, profile=rules) as client:
             print(f"读取配置={profile}")
-            ok = await check(client, output, end_inclusive=inclusive, clock=clock)
+            if detail_date is None and members_file is None:
+                ok = await check(client, output, end_inclusive=inclusive, clock=clock)
+            elif detail_date is not None and members_file is not None:
+                ok = await check_details(client, detail_date, members_file, clock)
+            else:
+                raise ValueError
     except CodeBuddyError as error:
         print(f"联调中止，{error} 请求={output.request_id(error.request_id)}")
         return 1
     except OSError, ValueError, OverflowError:
-        print("请核对受控配置、标准服务地址和查询时间")
+        print("请核对受控配置、标准服务地址和查询时间，明细对账需 E1、日期及非空授权名单")
         return 1
     print("样本核对通过" if ok else "存在缺项或差异，需复核")
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--env-file", type=Path, required=True, help="已授权企业的受控配置文件")
     parser.add_argument("--profile", choices=PROFILES, required=True)
+    parser.add_argument("--detail-date", help="仅对账 E1 已结束的北京时间整日 YYYY-MM-DD")
+    parser.add_argument(
+        "--members-file", type=Path, help="与 --detail-date 同用，每行一个授权 UUID"
+    )
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
-    raise SystemExit(asyncio.run(run(args.env_file, profile=args.profile)))
+    raise SystemExit(
+        asyncio.run(
+            run(
+                args.env_file,
+                profile=args.profile,
+                detail_date=args.detail_date,
+                members_file=args.members_file,
+            )
+        )
+    )

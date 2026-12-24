@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-24"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -24,6 +24,8 @@ source_of_truth: "../architecture/system-overview.md"
 
 [M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
 
+服务端周期观测使用本次客户端的 `ReadProfile.version`。默认配置标为 `default`，具名配置取对应版本名，直接注入的未命名非默认配置按读取规则区分。同企业相同边界的各版本观测分别保留。
+
 [M2-00 整日对账](../architecture/development.md#m2-00-明细与整日对账)复用上述配置。用 `--members-file` 指定本次授权的非空 UTF-8 文本文件，`--detail-date` 指定查询日，两项须同时提供。文件存放在仓库外，由部署端限制访问，不能将成员资料写入命令行或报告。
 
 每行一个成员 UUID，按 `8-4-4-4-12` 分组，用连字符分隔，只接受 ASCII 十六进制数字，字母可大写或小写。忽略行首尾空白，按首次出现顺序去重。允许正常的文件末尾换行。空行、纯空白行和格式错误均会中止对账，命令提示首个错误行号，不回显内容，也不请求上游。
@@ -43,7 +45,7 @@ M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。
 | 激活与重置链接有效期 | 24 小时 | 账户配置，实际消费见[激活与重置](../security/authentication.md#激活与重置) |
 | 会话空闲和绝对期限 | 空闲 30 分钟、最长 12 小时，匿名 15 分钟 | [认证实现](../../apps/server/app/accounts/auth.py)的模拟验证值，部署前复核 |
 | 认证限流 | 每分钟每个规范化邮箱 8 次登录，每来源 90 次写入与 CSRF 请求合计 | 单实例内存计数，重启清空。部署前结合代理和使用人数复核 |
-| 历史用量确认时间 | M2-00-09 暂缓，当前不新增固定等待时间或自动补报策略 | 供应方异步链路说明和 T+1 复测作为后续排查依据。若发现延迟入账、历史读数修订或对账回溯不一致，再依据 [C3 延迟入账观察](../contracts/codebuddy-integration.md#m2-00-明细接口验证清单)重新确定确认时间和补救方式 |
+| 历史用量确认时间 | `CODEBUDDY_USAGE_CONFIRMATION_TIME` 可选，格式为北京时间 `HH:MM`。M2-01 只冻结配置，未配置时为空，无固定默认值。M2-00-09 仍暂缓 | 供应方异步链路说明和 T+1 复测作为后续排查依据。若发现延迟入账、历史读数修订或对账回溯不一致，再依据 [C3 延迟入账观察](../contracts/codebuddy-integration.md#m2-00-明细接口验证清单)重新确定确认时间和补救方式 |
 | 调额预览有效期 | 10 分钟 | 调额配置，适用于[首次确认](../product/workflows/quota-adjustment.md#预览和确认) |
 | 调额任务排队时限 | 10 分钟（已确认） | 从首次确认入队起独立计时，仅约束[尚未开始的任务](../product/workflows/quota-adjustment.md#执行时限) |
 | 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |

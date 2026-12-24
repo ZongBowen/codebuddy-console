@@ -372,6 +372,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quota-cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取当前周期与本企业已记录周期
+         * @description P2。当前周期不可用时仍返回已记录的有效周期，可继续自定义查询。
+         */
+        get: operations["quota_cycles_api_v1_quota_cycles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 创建用量查询并保存时间与人员范围
+         * @description P2。选择已观测周期或带时区的整分钟起止。省略成员取可见范围，空数组不选人。仅返回查询范围和首屏名单。
+         */
+        post: operations["create_query_api_v1_usage_queries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/queries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 重新打开用量查询范围
+         * @description P2。整份复核后分页返回原名单与归属。meta.sampledAt 为本次鉴权的目录采样时间。
+         */
+        get: operations["read_query_api_v1_usage_queries__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -441,6 +501,63 @@ export interface components {
         Changes: {
             /** Changedcount */
             changedCount: number;
+        };
+        /** CustomQuery */
+        CustomQuery: {
+            /** Departmentid */
+            departmentId?: number | null;
+            /**
+             * Unassigned
+             * @default false
+             */
+            unassigned: boolean;
+            /** Memberids */
+            memberIds?: number[];
+            /** Startat */
+            startAt: string;
+            /** Endexclusive */
+            endExclusive: string;
+        };
+        /** CycleOption */
+        CycleOption: {
+            /** Id */
+            id: number;
+            /** Startat */
+            startAt: string;
+            /** Endexclusive */
+            endExclusive: string;
+            /** Mode */
+            mode: string;
+            /** Cycletype */
+            cycleType: string;
+            /** Observedat */
+            observedAt: string;
+        };
+        /** CycleOptions */
+        CycleOptions: {
+            /** Currentid */
+            currentId: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "no_subscription" | "invalid" | "unavailable";
+            /** Cycles */
+            cycles: components["schemas"]["CycleOption"][];
+        };
+        /** CycleQuery */
+        CycleQuery: {
+            /** Departmentid */
+            departmentId?: number | null;
+            /**
+             * Unassigned
+             * @default false
+             */
+            unassigned: boolean;
+            /** Memberids */
+            memberIds?: number[];
+            /** Cycleid */
+            cycleId: number;
         };
         /** Delivery */
         Delivery: {
@@ -687,6 +804,29 @@ export interface components {
         };
         /** @enum {string} */
         Purpose: "activation" | "reset";
+        /** QueryScope */
+        QueryScope: {
+            /** Id */
+            id: number;
+            /** Cycleid */
+            cycleId: number | null;
+            /** Startat */
+            startAt: string;
+            /** Endexclusive */
+            endExclusive: string;
+            /** Actualendexclusive */
+            actualEndExclusive: string;
+            /** Createdat */
+            createdAt: string;
+            /** Timezone */
+            timeZone: string;
+            /** Confirmationtime */
+            confirmationTime: string | null;
+            /** Total */
+            total: number;
+            /** Targets */
+            targets: components["schemas"]["Target"][];
+        };
         /** Reply[Changes] */
         Reply_Changes_: {
             data: components["schemas"]["Changes"];
@@ -790,6 +930,23 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Target */
+        Target: {
+            /** Memberid */
+            memberId: number;
+            /** Userid */
+            userId: string;
+            /** Name */
+            name: string;
+            /** Departmentid */
+            departmentId: number | null;
+            /** Departmentname */
+            departmentName: string | null;
+            /** Unknownjoinedat */
+            unknownJoinedAt: boolean;
+            /** Present */
+            present: boolean;
+        };
         /** Transfer */
         Transfer: {
             /** Members */
@@ -800,6 +957,31 @@ export interface components {
             expectedDemotions?: number[] | null;
             /** Reason */
             reason: string;
+        };
+        /** UsageMeta */
+        UsageMeta: {
+            /** Sampledat */
+            sampledAt: string;
+        };
+        /** UsageReply[CycleOptions] */
+        UsageReply_CycleOptions_: {
+            data: components["schemas"]["CycleOptions"];
+            meta: components["schemas"]["UsageMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** UsageReply[QueryScope] */
+        UsageReply_QueryScope_: {
+            data: components["schemas"]["QueryScope"];
+            meta: components["schemas"]["UsageMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
         };
     };
     responses: never;
@@ -2500,6 +2682,247 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    quota_cycles_api_v1_quota_cycles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_CycleOptions_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    create_query_api_v1_usage_queries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CycleQuery"] | components["schemas"]["CustomQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_QueryScope_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    read_query_api_v1_usage_queries__id__get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: "id" | "name";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_QueryScope_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

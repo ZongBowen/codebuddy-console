@@ -2,7 +2,7 @@
 title: 部署与发布
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-23"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: "../architecture/system-overview.md"
 
 ## 首次部署
 
-[M1-01 初始化命令](../../specs/m1/tasks.md#m1-01-初始化与开通)已用全员无邮箱的模拟目录验证。升级至 [`0007`](../data/schema.md#m1-03-调处撤权) 前确认运行环境的 SQLite 支持 [DROP COLUMN](../data/schema.md#m1-01-账户表)。
+[M1-01 初始化命令](../../specs/m1/tasks.md#m1-01-初始化与开通)已用全员无邮箱的模拟目录验证。升级至 [`0008`](../data/schema.md#m2-01-时间与人员范围) 前确认运行环境的 SQLite 支持 [DROP COLUMN](../data/schema.md#m1-01-账户表)。升级后核对已离开成员的回填和四张新增表，重启服务后再开放查询。
 
 1. 核对[部署配置](configuration.md)、企业标识和持久化目录，准备版本目录、虚拟环境和 systemd 服务单元。
 2. 停服执行 Alembic 迁移，检查[约束和索引](../data/schema.md)。确认授权后，按下方初始化命令完成只读连接检查、全量同步和首位超管开通。

@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-24"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -71,6 +71,18 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 版本冲突、降权名单变化或成员已离开时返回 `409 MEMBER_CHANGED`，`error.memberIds` 列出本批需要复核的成员。保留原选择和原因，刷新后由操作者重新核对。目标已归档返回 `409 DEPARTMENT_ARCHIVED`，跨企业或不存在的对象返回 404。整批均未写入。
 
+### 用量查询范围
+
+[M2-01](../../specs/m2/tasks.md#m2-01-时间与人员范围) 已接入下列 P2 接口，沿用账户接口的会话与写请求防护。成功返回 `200`，响应禁止缓存。三个接口的 `meta.sampledAt` 是本次鉴权所用完整目录的采样时间，供工作区更新最近同步时间。重开或翻页时该值可更新，`data` 仍取原查询的时间和名单。后续任务状态、采集结果和看板接口仍按[用量查询示例](#用量查询示例)推进。
+
+| 方法与路径 | 请求及结果 |
+| --- | --- |
+| `GET /quota-cycles` | 读取上游当前周期，返回 `currentId` 和本企业已观测的有效 `cycles`。状态 `available` 表示本次取得有效周期，`no_subscription`、`invalid`、`unavailable` 分别表示无订阅、边界异常和读取失败，此时当前 ID 为空 |
+| `POST /usage/queries` | 传 `cycleId` 或同时传 `startAt` 与 `endExclusive`。可用 `departmentId` 或 `unassigned=true` 缩小范围。`memberIds` 省略时取范围内全部人员，空数组不选人。校验后单独保存原始成员筛选，结果仅返回实际纳入者。返回新 ID、请求区间、实际排他终点 `actualEndExclusive`、原始创建时刻 `createdAt`、时区、确认时间、总人数及首屏目标 |
+| `GET /usage/queries/{id}` | 返回同一份范围，`targets` 支持 `page`、`pageSize` 和 `sort`。显示名、UUID、在册状态、加入时间未知标记和归属均取创建时的值。每次访问先复核原始显式选择和全部目标的当前权限，即使成员已被时间筛选排除 |
+
+无业务范围的管理员返回 403。越界对象、混合越界名单或不可访问的查询与不存在的对象一样返回 404。自定义端点格式或分钟对齐错误返回 `422 INVALID_MINUTE`，倒置或相同端点返回 `422 INVALID_WINDOW`。截断后无完整分钟返回 `422 NO_COMPLETE_MINUTE`，不保存查询。
+
 ## 接口目录
 
 下表仍为设计草案。成员详情待后续里程碑，手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
@@ -78,7 +90,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
 | 成员 | `GET /members/{id}` | P3，只返回当前可见成员及授权字段。管理员不可读取调额历史或最近调额信息 |
-| 周期与用量 | `GET /quota-cycles`、`POST /usage/queries`、`GET /usage/queries/{id}`、`GET /usage/queries/{id}/members` | P2，状态与结果共用查询 ID，按当前身份重新限制范围 |
+| 用量结果 | `GET /usage/queries/{id}/members` | P2，状态与结果共用查询 ID，按当前身份重新限制范围 |
 | 研发处统计 | `GET /usage/queries/{id}/departments` | 具有企业范围的 P2 |
 | 调额 | `POST /quota-previews`、`GET /quota-previews/{id}`、`POST /quota-operations` | P5，预览限本人，确认需要 `Idempotency-Key` |
 | 复核 | `POST /quota-operations/{id}/reconcile`、`POST /quota-operations/{id}/resolve` | P5，前者只读核实，后者记录处置原因 |

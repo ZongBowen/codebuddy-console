@@ -37,6 +37,9 @@ def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
             "accounts/{id}",
             "accounts/{id}/activation",
             "accounts/{id}/reset",
+            "quota-cycles",
+            "usage/queries",
+            "usage/queries/{id}",
         )
     }
     assert list(schema["paths"]["/api/v1/health"]) == ["get"]

@@ -194,7 +194,7 @@ class Access:
 
     async def run[T](
         self,
-        permission: Literal["public", "P1", "P3:read", "P3:write", "P4"],
+        permission: Literal["public", "P1", "P2", "P3:read", "P3:write", "P4"],
         step: Callable[[Context], T],
         *,
         manual: bool = False,
@@ -237,7 +237,7 @@ class Access:
                             Assignment.valid_to.is_(None),
                         )
                     )
-                    if permission == "P3:read" and department is None:
+                    if permission in ("P2", "P3:read") and department is None:
                         raise Denied(403, "FORBIDDEN", "尚未分配研发处，请联系超级管理员")
                 session.idle_until = min(session.expires_at, timestamp(now + IDLE))
             if sync_first:

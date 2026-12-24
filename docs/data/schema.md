@@ -2,13 +2,13 @@
 title: 数据库表与持久化约束
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-24"
 source_of_truth: "domain-model.md"
 ---
 
 # 数据库表与持久化约束
 
-[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，`0005` 增加[会话和链接](#m1-02-会话和链接)，`0006` 增加[研发处与归属](#m1-03-研发处与归属)，`0007` 支持[调处撤权](#m1-03-调处撤权)，其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，`0005` 增加[会话和链接](#m1-02-会话和链接)，`0006` 增加[研发处与归属](#m1-03-研发处与归属)，`0007` 支持[调处撤权](#m1-03-调处撤权)，`0008` 建立[周期和查询范围](#m2-01-时间与人员范围)。其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -94,7 +94,7 @@ source_of_truth: "domain-model.md"
 
 ## M2 用量查询与历史明细
 
-截至迁移 `0007` 尚无用量持久化表。以下为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。历史事件字段和数值精度按 [ADR-0013](../architecture/decisions/ADR-0013-usage-event-fields.md) 设计。时间语义、计费规则和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
+[M2-01](#m2-01-时间与人员范围) 已保存查询输入和目标。每日覆盖与事件仍为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。历史事件字段和数值精度按 [ADR-0013](../architecture/decisions/ADR-0013-usage-event-fields.md) 设计。时间语义、计费规则和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
 
 ### 每日完整覆盖
 
@@ -158,7 +158,22 @@ WHERE c.enterprise_id = :enterprise_id AND c.member_id = :member_id
 ORDER BY e.usage_time, e.id;
 ```
 
+### M2-01 时间与人员范围
+
+[迁移 0008](../../apps/server/migrations/versions/0008_周期与用量查询范围.py) 新增四张表。时间点统一按 UTC、固定六位小数存储，保留上游原始周期文本。表间关联使用同企业复合外键。原始筛选数组的每项由服务端在保存前校验所属企业和权限。
+
+| 表 | 写入与约束 |
+| --- | --- |
+| `member_departures` | [完整发布](../../apps/server/app/directory/store.py)确认离开时保存当次 `joined_at` 与采样时刻 `departed_at`，包括待分配成员。若连续两次在册且新加入时间晚于上次采样，用新加入时间作为此前经历的离开上界。按企业、成员和离开上界索引 |
+| `quota_cycles` | 企业、客户端读取配置版本、档位、模式与三项原始边界共同唯一，重复观测更新最近时间。规范化起止成对可空，按企业和起点索引。无订阅或边界异常时仅留原始观测，不提供选择 |
+| `usage_queries` | 保存发起账户、授权处（超管为空）、筛选处、待分配筛选、可空周期 ID、创建时刻、时区和可空确认时间。`requested_member_ids` 用 SQL NULL 表示省略，否则保存经权限校验的原始 JSON 数组，含空数组、重复项及按时间排除的 ID。起点早于实际截点，后者不晚于请求排他终点和创建时刻 |
+| `usage_query_targets` | 每个查询内成员 ID、UUID 分别唯一。冻结显示名、在册状态、加入时间未知标记、成员版本、研发处 ID、名称和版本。待分配时三个处字段同时为空 |
+
+旧库逐条回填 `departed` 事件，包括已重新加入的成员。仅对当前不在册且最近一次离开晚于已知加入时间的成员，将该加入时间写入最近一次记录。已被覆盖的历史加入时间保留未知。当前不在册且最后一次在册经历缺少离开记录时，采用本企业最近完整发布的采样时间作为上界，无证据时保持未知。升级后核对[迁移验证](../../apps/server/tests/test_usage_migration.py)中的索引、外键及回填结果。降回 `0007` 会删除上述四张表，仅在临时库演练。
+
 ### 查询与报表
+
+下表为 M2-02 接入采集后的目标结构。
 
 | 表 | 主要字段 | 约束与用途 |
 | --- | --- | --- |

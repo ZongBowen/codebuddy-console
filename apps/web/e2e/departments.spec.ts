@@ -107,6 +107,15 @@ test("A05–A06 双超管冲突复核、管理员只读、调处降权与重新�
   ]) {
     await expect(button(reader, name)).toHaveCount(0);
   }
+  await button(reader, "用量查询").click();
+  await expect(reader.getByRole("option", { name: /当前周期/ })).toHaveCount(1);
+  await button(reader, "查询名单").click();
+  await expect(
+    reader.getByRole("heading", { name: /纳入 2 人/ }),
+  ).toBeVisible();
+  await expect(reader.getByRole("table")).toContainText("组织管理员");
+  await expect(reader.getByText(/待分配|全企业|示例主管/)).toHaveCount(0);
+  await button(reader, "成员目录").click();
   await reader.getByLabel("姓名或 UUID").fill("示例主管");
   await button(reader, "搜索").click();
   await expect(reader.getByText("共 0 人")).toBeVisible();

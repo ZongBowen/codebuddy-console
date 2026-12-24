@@ -21,6 +21,7 @@ from app.departments.routes import router as department_router
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
+from app.usage.routes import router as usage_router
 
 logger = logging.getLogger("uvicorn.app")
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -48,6 +49,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
         origin = public_origin(settings.public_origin or "")
         async with enterprise_client(settings.enterprise_file) as client:
             state["auth"] = Authentication(DirectorySync(engine, client), origin)
+            state["usage_confirmation_time"] = settings.usage_confirmation_time
             yield state
 
 
@@ -83,6 +85,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
 
     app.include_router(router)
     app.include_router(department_router)
+    app.include_router(usage_router)
     for error in (Denied, RequestValidationError, AccountError, CodeBuddyError, SQLAlchemyError):
         app.add_exception_handler(error, failure)
 

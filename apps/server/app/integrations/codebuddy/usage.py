@@ -31,6 +31,19 @@ class ReadProfile:
     batch_per_page: bool = False
     legacy_unlimited: bool = False
     e1_details: bool = False
+    name: str | None = None
+
+    @property
+    def version(self) -> str:
+        if self.name:
+            return self.name
+        if self == ReadProfile():
+            return "default"
+        # 直接注入的非默认规则也要与默认配置及其他组合隔离。
+        return (
+            f"custom:daily_zone={self.daily_zone},batch_per_page={self.batch_per_page},"
+            f"legacy_unlimited={self.legacy_unlimited},e1_details={self.e1_details}"
+        )
 
     @property
     def detail_zone(self) -> tzinfo:

@@ -67,3 +67,21 @@ class Member(SourceFields, Base):
     enterprise_id: Mapped[str]
     present: Mapped[bool] = mapped_column(Boolean(create_constraint=True))
     version: Mapped[int]
+
+
+class MemberDeparture(Base):
+    """保留以前的在册经历。departed_at 是离开时间的排他上界。"""
+
+    __tablename__ = "member_departures"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("enterprise_id", "member_id"), ("members.enterprise_id", "members.id")
+        ),
+        Index("ix_member_departures", "enterprise_id", "member_id", "departed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enterprise_id: Mapped[str]
+    member_id: Mapped[int]
+    joined_at: Mapped[str | None]
+    departed_at: Mapped[str | None]

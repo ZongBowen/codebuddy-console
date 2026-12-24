@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.accounts.lifecycle import record, revoke
 from app.accounts.models import Account
 from app.departments import history
-from app.directory.models import DirectorySyncItem, DirectorySyncRun, Member
+from app.directory.models import DirectorySyncItem, DirectorySyncRun, Member, MemberDeparture
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.members import MemberPage
 
@@ -81,6 +81,15 @@ def stage(session: Session, run_id: int, page: MemberPage, request_id: str | Non
     )
 
 
+def _departure(member: Member, upper_bound: str) -> MemberDeparture:
+    return MemberDeparture(
+        enterprise_id=member.enterprise_id,
+        member_id=member.id,
+        joined_at=member.joined_at,
+        departed_at=upper_bound,
+    )
+
+
 def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
     """完整校验与发布共用事务。返回 False 表示需从首页复查一次。"""
     run = _active(session, run_id)
@@ -136,7 +145,17 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
             revoke(session, account, sampled_at)
             record(session, account, "directory_disabled", None, run.id, sampled_at)
 
+    previous_sample = session.scalar(
+        select(DirectorySyncRun.sampled_at)
+        .where(
+            DirectorySyncRun.enterprise_id == run.enterprise_id,
+            DirectorySyncRun.status == "published",
+        )
+        .order_by(DirectorySyncRun.id.desc())
+        .limit(1)
+    )
     for member in missing:
+        session.add(_departure(member, _utc(sampled_at)))
         member.present = False
         member.version += 1
     discovered: list[Member] = []
@@ -146,6 +165,15 @@ def publish(session: Session, run_id: int, sampled_at: datetime) -> bool:
             member = Member(enterprise_id=run.enterprise_id, user_id=uid, version=1)
             session.add(member)
             discovered.append(member)
+        elif (
+            member.present
+            and previous_sample is not None
+            and (member.joined_at is None or member.joined_at <= previous_sample)
+            and item.joined_at is not None
+            and item.joined_at > previous_sample
+        ):
+            # 两轮都在册，中途离开的确切时间未知。新加入时间是上一次经历的上界。
+            session.add(_departure(member, item.joined_at))
         member.user_name = item.user_name
         member.joined_at = item.joined_at
         member.enabled = item.enabled

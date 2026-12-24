@@ -29,6 +29,7 @@ def isolate_enterprise_config(monkeypatch: pytest.MonkeyPatch) -> None:
     # 配置测试在此基础上注入临时文件，不能继承运行主机的企业配置。
     monkeypatch.delenv("CODEBUDDY_ENTERPRISE_FILE", raising=False)
     monkeypatch.delenv("CODEBUDDY_PUBLIC_ORIGIN", raising=False)
+    monkeypatch.delenv("CODEBUDDY_USAGE_CONFIRMATION_TIME", raising=False)
 
 
 @pytest.fixture(scope="session")
@@ -112,9 +113,11 @@ class Browser:
         @app.middleware("http")
         async def inject(request, call_next):
             request.state.auth = auth
+            request.state.usage_confirmation_time = self.confirmation_time
             return await call_next(request)
 
         self.auth = auth
+        self.confirmation_time: str | None = None
         self.http = httpx.AsyncClient(
             base_url=ORIGIN + "/api/v1/",
             transport=httpx.ASGITransport(app=app),

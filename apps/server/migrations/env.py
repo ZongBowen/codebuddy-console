@@ -5,6 +5,7 @@ from app.core.config import load_settings
 from app.core.database import Base, open_database
 from app.departments import models as department_models  # noqa: F401 注册研发处表
 from app.directory import models as directory_models  # noqa: F401 注册目录表
+from app.usage import models as usage_models  # noqa: F401 注册周期和查询范围表
 
 
 def has_revision_target() -> bool:

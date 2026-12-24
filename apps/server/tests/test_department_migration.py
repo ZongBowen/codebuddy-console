@@ -133,8 +133,8 @@ def test_upgrade_preserves_account_references_and_rejects_lossy_downgrade(data_d
                 VALUES ('test','a','req',1,'super_admin','assigned',1,1);
         """)
         before = {table: db.execute(f"SELECT * FROM {table}").fetchone() for table in tables}
+    # 此处验证 0007 自身的降级保护，模型一致性由升级到 head 的用例检查。
     command.upgrade(config, "0007")
-    command.check(config)
     with closing(sqlite3.connect(path)) as db, db:
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         for table in tables:

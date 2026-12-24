@@ -23,11 +23,15 @@ from app.usage.reader import MemberReport, UsageReader, UsageResult, exact_sum
 DAY = timedelta(days=1)
 MEMBER_UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.ASCII | re.IGNORECASE)
 PROFILES = {
-    "utc-exclusive": (ReadProfile(), False),
-    "utc-inclusive": (ReadProfile(), True),
+    "utc-exclusive": (ReadProfile(name="utc-exclusive"), False),
+    "utc-inclusive": (ReadProfile(name="utc-inclusive"), True),
     "e1-20261215": (
         ReadProfile(
-            daily_zone=SHANGHAI, batch_per_page=True, legacy_unlimited=True, e1_details=True
+            daily_zone=SHANGHAI,
+            batch_per_page=True,
+            legacy_unlimited=True,
+            e1_details=True,
+            name="e1-20261215",
         ),
         True,
     ),

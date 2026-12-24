@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -6,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import {
   Building2,
+  CalendarRange,
   CodeXml,
   UserRound,
   Users,
@@ -22,6 +29,7 @@ import {
 import * as api from "./api/accounts";
 import { Feedback, useAction, value } from "./feedback";
 import { Departments } from "./departments";
+import { Usage } from "./usage";
 
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -273,6 +281,7 @@ type WorkspaceProps = {
 const pages = {
   members: "成员目录",
   departments: "研发处",
+  usage: "用量查询",
   accounts: "账户管理",
   profile: "个人设置",
 };
@@ -280,7 +289,14 @@ type Page = keyof typeof pages;
 
 function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   const [selectedPage, setPage] = useState<Page>("members");
-  const [sampledAt, setSampledAt] = useState<string>();
+  const [sampledAt, setSampledAt] = useState(profile.sampledAt);
+  const reportSample = useCallback((sample?: string) => {
+    if (!sample) return;
+    // 多个页面请求可能先后完成，迟到的响应不能把最近同步时间退回去。
+    setSampledAt((previous) =>
+      Date.parse(previous) > Date.parse(sample) ? previous : sample,
+    );
+  }, []);
   const [notice, setNotice] = useState(initialNotice ?? "");
   const action = useAction();
   const me = useQuery({
@@ -291,8 +307,10 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   const user = me.data.data;
   const canManage = user.capabilities.includes("P4");
   const canRead = user.capabilities.includes("P3");
+  const canQuery = user.capabilities.includes("P2");
   const page =
     !canRead ||
+    (selectedPage === "usage" && !canQuery) ||
     (selectedPage === "departments" && !user.canManageDepartments) ||
     (selectedPage === "accounts" && !canManage)
       ? "profile"
@@ -308,7 +326,9 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   }, [expired, identityChanged, signOut]);
   if (expired || identityChanged) return null;
   const syncTime =
-    page === "profile" ? user.sampledAt : (sampledAt ?? user.sampledAt);
+    Date.parse(user.sampledAt) > Date.parse(sampledAt)
+      ? user.sampledAt
+      : sampledAt;
   function go(next: Page) {
     setNotice("");
     setPage(next);
@@ -352,6 +372,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
       <div className="layout">
         <nav>
           {canRead && nav("members", <Users />)}
+          {canQuery && nav("usage", <CalendarRange />)}
           {user.canManageDepartments && nav("departments", <Building2 />)}
           {canManage && nav("accounts", <ShieldCheck />)}
           {nav("profile", <UserRound />)}
@@ -393,14 +414,16 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
           )}
           {page === "profile" ? (
             <Personal profile={user} signOut={signOut} />
+          ) : page === "usage" ? (
+            <Usage profile={user} onSample={reportSample} />
           ) : page === "departments" ? (
-            <Departments onSample={setSampledAt} />
+            <Departments onSample={reportSample} />
           ) : page === "members" || canManage ? (
             <Directory
               key={page}
               page={page}
               manage={canManage}
-              onSample={setSampledAt}
+              onSample={reportSample}
               done={(message) => {
                 setPage("accounts");
                 setNotice(message);

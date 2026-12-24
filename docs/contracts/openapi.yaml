@@ -1678,6 +1678,238 @@ paths:
               schema:
                 $ref: '#/components/schemas/Failure'
           description: Service Unavailable
+  /api/v1/quota-cycles:
+    get:
+      summary: 读取当前周期与本企业已记录周期
+      description: P2。当前周期不可用时仍返回已记录的有效周期，可继续自定义查询。
+      operationId: quota_cycles_api_v1_quota_cycles_get
+      parameters:
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_CycleOptions_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/usage/queries:
+    post:
+      summary: 创建用量查询并保存时间与人员范围
+      description: P2。选择已观测周期或带时区的整分钟起止。省略成员取可见范围，空数组不选人。仅返回查询范围和首屏名单。
+      operationId: create_query_api_v1_usage_queries_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/CycleQuery'
+              - $ref: '#/components/schemas/CustomQuery'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_QueryScope_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/usage/queries/{id}:
+    get:
+      summary: 重新打开用量查询范围
+      description: P2。整份复核后分页返回原名单与归属。meta.sampledAt 为本次鉴权的目录采样时间。
+      operationId: read_query_api_v1_usage_queries__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - id
+          - name
+          type: string
+          default: id
+          title: Sort
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_QueryScope_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
 components:
   schemas:
     AccountInfo:
@@ -1811,6 +2043,125 @@ components:
       required:
       - changedCount
       title: Changes
+    CustomQuery:
+      properties:
+        departmentId:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Departmentid
+        unassigned:
+          type: boolean
+          title: Unassigned
+          default: false
+        memberIds:
+          items:
+            type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          type: array
+          title: Memberids
+        startAt:
+          type: string
+          title: Startat
+        endExclusive:
+          type: string
+          title: Endexclusive
+      additionalProperties: false
+      type: object
+      required:
+      - startAt
+      - endExclusive
+      title: CustomQuery
+    CycleOption:
+      properties:
+        id:
+          type: integer
+          title: Id
+        startAt:
+          type: string
+          title: Startat
+        endExclusive:
+          type: string
+          title: Endexclusive
+        mode:
+          type: string
+          title: Mode
+        cycleType:
+          type: string
+          title: Cycletype
+        observedAt:
+          type: string
+          title: Observedat
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - startAt
+      - endExclusive
+      - mode
+      - cycleType
+      - observedAt
+      title: CycleOption
+    CycleOptions:
+      properties:
+        currentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Currentid
+        status:
+          type: string
+          enum:
+          - available
+          - no_subscription
+          - invalid
+          - unavailable
+          title: Status
+        cycles:
+          items:
+            $ref: '#/components/schemas/CycleOption'
+          type: array
+          title: Cycles
+      additionalProperties: false
+      type: object
+      required:
+      - currentId
+      - status
+      - cycles
+      title: CycleOptions
+    CycleQuery:
+      properties:
+        departmentId:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Departmentid
+        unassigned:
+          type: boolean
+          title: Unassigned
+          default: false
+        memberIds:
+          items:
+            type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          type: array
+          title: Memberids
+        cycleId:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Cycleid
+      additionalProperties: false
+      type: object
+      required:
+      - cycleId
+      title: CycleQuery
     Delivery:
       properties:
         link:
@@ -2302,6 +2653,58 @@ components:
       enum:
       - activation
       - reset
+    QueryScope:
+      properties:
+        id:
+          type: integer
+          title: Id
+        cycleId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Cycleid
+        startAt:
+          type: string
+          title: Startat
+        endExclusive:
+          type: string
+          title: Endexclusive
+        actualEndExclusive:
+          type: string
+          title: Actualendexclusive
+        createdAt:
+          type: string
+          title: Createdat
+        timeZone:
+          type: string
+          title: Timezone
+        confirmationTime:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Confirmationtime
+        total:
+          type: integer
+          title: Total
+        targets:
+          items:
+            $ref: '#/components/schemas/Target'
+          type: array
+          title: Targets
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - cycleId
+      - startAt
+      - endExclusive
+      - actualEndExclusive
+      - createdAt
+      - timeZone
+      - confirmationTime
+      - total
+      - targets
+      title: QueryScope
     Reply_Changes_:
       properties:
         data:
@@ -2456,6 +2859,44 @@ components:
       - token
       - password
       title: SetPassword
+    Target:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        userId:
+          type: string
+          title: Userid
+        name:
+          type: string
+          title: Name
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+        unknownJoinedAt:
+          type: boolean
+          title: Unknownjoinedat
+        present:
+          type: boolean
+          title: Present
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - userId
+      - name
+      - departmentId
+      - departmentName
+      - unknownJoinedAt
+      - present
+      title: Target
     Transfer:
       properties:
         members:
@@ -2492,3 +2933,45 @@ components:
       - departmentId
       - reason
       title: Transfer
+    UsageMeta:
+      properties:
+        sampledAt:
+          type: string
+          title: Sampledat
+      additionalProperties: false
+      type: object
+      required:
+      - sampledAt
+      title: UsageMeta
+    UsageReply_CycleOptions_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CycleOptions'
+        meta:
+          $ref: '#/components/schemas/UsageMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: UsageReply[CycleOptions]
+    UsageReply_QueryScope_:
+      properties:
+        data:
+          $ref: '#/components/schemas/QueryScope'
+        meta:
+          $ref: '#/components/schemas/UsageMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: UsageReply[QueryScope]

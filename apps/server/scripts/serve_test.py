@@ -6,6 +6,7 @@ import socket
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
@@ -23,6 +24,7 @@ from app.accounts.service import bootstrap
 from app.core.database import ALEMBIC_INI, check_database, open_database
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyClient
+from app.integrations.codebuddy.usage import SHANGHAI
 from app.main import create_app
 
 
@@ -31,8 +33,22 @@ class Directory:
 
     def __init__(self) -> None:
         self.round = 0
+        self.observed = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/usage/quota-cycle"):
+            today = datetime.now(SHANGHAI).replace(hour=0, minute=0, second=0, microsecond=0)
+            end = today + timedelta(days=1)
+            data = {
+                "cycleType": "monthly",
+                "cycleMode": "default",
+                "cycleStart": "" if self.observed else (end - timedelta(days=30)).isoformat(),
+                "cycleEnd": "" if self.observed else (end - timedelta(seconds=1)).isoformat(),
+                "nextCycleStart": "" if self.observed else end.isoformat(),
+            }
+            self.observed = True
+            return httpx.Response(200, json={"code": 0, "data": data})
+        assert request.url.path.endswith("/members")
         self.round += 1
         if self.round == 3:
             return httpx.Response(403)

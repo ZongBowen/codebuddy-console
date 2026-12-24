@@ -21,14 +21,14 @@ class DirectorySync:
         self, engine: Engine, client: CodeBuddyClient, *, clock: Callable[[], datetime] = _now
     ) -> None:
         self.engine = engine
-        self._client = client
+        self.client = client
         self.clock = clock
         self._active: asyncio.Task[int] | None = None
         self._waiters = 0
 
     @property
     def enterprise_id(self) -> str:
-        return self._client.enterprise_id
+        return self.client.enterprise_id
 
     async def sync(self) -> int:
         # 上一轮已无人等待，正在取消和清理。新调用等它退出后再领取。
@@ -63,7 +63,7 @@ class DirectorySync:
         seen: set[UUID] = set()
         page_num = 1
         while True:
-            page, request_id = await self._client.members(page_num)
+            page, request_id = await self.client.members(page_num)
             for item in page.items:
                 if item.user_id in seen:
                     raise CodeBuddyError("重复的成员 UUID", request_id)
@@ -76,7 +76,7 @@ class DirectorySync:
     async def _sync(self) -> int:
         retried = False
         while True:
-            started = submit_write(self.engine, store.start, self._client.enterprise_id)
+            started = submit_write(self.engine, store.start, self.client.enterprise_id)
             try:
                 run_id = await finish(started)
             except asyncio.CancelledError:

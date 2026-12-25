@@ -131,7 +131,13 @@ class UsageReader:
             raise CodeBuddyError("周期边界异常", request_id) from None
         return CycleObservation(data, window, self._clock(), request_id)
 
-    async def usage(self, user_ids: Iterable[UUID], window: TimeWindow) -> UsageResult:
+    async def usage(
+        self,
+        user_ids: Iterable[UUID],
+        window: TimeWindow,
+        *,
+        before_request: Callable[[], object] | None = None,
+    ) -> UsageResult:
         # 翻页、退避和跨批等待都不能移动查询截点。
         cutoff = self._clock().replace(microsecond=0)
         actual = TimeWindow(window.start, min(window.end_exclusive, cutoff))
@@ -141,22 +147,35 @@ class UsageReader:
             ends_day = actual.end_exclusive.astimezone(zone).time() == time.min
             if not starts_day or (not ends_day and actual.end_exclusive != cutoff):
                 raise ValueError("上游仅支持整日或从零点累计到当前，无法查询历史日内区间")
-        return UsageResult(actual, await self._read(user_ids, actual))
+        return UsageResult(
+            actual, await self._read(user_ids, actual, before_request=before_request)
+        )
 
     async def limits(self, user_ids: Iterable[UUID]) -> MemberReport:
         return await self._read(user_ids, None)
 
-    async def _read(self, user_ids: Iterable[UUID], window: TimeWindow | None) -> MemberReport:
+    async def _read(
+        self,
+        user_ids: Iterable[UUID],
+        window: TimeWindow | None,
+        *,
+        before_request: Callable[[], object] | None = None,
+    ) -> MemberReport:
         report = MemberReport(tuple(dict.fromkeys(user_ids)))
         for batch in batched(report.targets, self._batch_size, strict=False):
-            result = await self._read_batch(report, batch, window)
+            result = await self._read_batch(report, batch, window, before_request=before_request)
             report.batches.append(result)
             if result.stop_batches:
                 break
         return report
 
     async def _read_batch(
-        self, report: MemberReport, batch: tuple[UUID, ...], window: TimeWindow | None
+        self,
+        report: MemberReport,
+        batch: tuple[UUID, ...],
+        window: TimeWindow | None,
+        *,
+        before_request: Callable[[], object] | None = None,
     ) -> BatchRead:
         started = self._clock()
         targets = set(batch)
@@ -166,7 +185,12 @@ class UsageReader:
             number = len(requests) + 1
             try:
                 page, request_id = await self._client.query_page(
-                    batch, number, self._page_size, window=window, end_inclusive=self._end_inclusive
+                    batch,
+                    number,
+                    self._page_size,
+                    window=window,
+                    end_inclusive=self._end_inclusive,
+                    before_request=before_request,
                 )
                 self._merge(report, targets, page, number, total, request_id)
             except CodeBuddyError as exc:

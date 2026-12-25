@@ -1738,7 +1738,7 @@ paths:
   /api/v1/usage/queries:
     post:
       summary: 创建用量查询并保存时间与人员范围
-      description: P2。选择已观测周期或带时区的整分钟起止。省略成员取可见范围，空数组不选人。仅返回查询范围和首屏名单。
+      description: P2。冻结时间与名单。需采集时先返回排队中的查询 ID，按 ID 读取进度和结果。
       operationId: create_query_api_v1_usage_queries_post
       parameters:
       - name: origin
@@ -1819,8 +1819,8 @@ paths:
           description: Service Unavailable
   /api/v1/usage/queries/{id}:
     get:
-      summary: 重新打开用量查询范围
-      description: P2。整份复核后分页返回原名单与归属。meta.sampledAt 为本次鉴权的目录采样时间。
+      summary: 重新打开用量查询并读取采集状态
+      description: P2。整份复核后返回原名单、归属及状态，仅完成时提供报表。
       operationId: read_query_api_v1_usage_queries__id__get
       parameters:
       - name: id
@@ -2691,6 +2691,36 @@ components:
             $ref: '#/components/schemas/Target'
           type: array
           title: Targets
+        status:
+          type: string
+          enum:
+          - scope_only
+          - queued
+          - running
+          - complete
+          - failed
+          title: Status
+        failureReason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Failurereason
+        collectedStart:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Collectedstart
+        collectedEnd:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Collectedend
+        report:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Report
       additionalProperties: false
       type: object
       required:
@@ -2704,6 +2734,7 @@ components:
       - confirmationTime
       - total
       - targets
+      - status
       title: QueryScope
     Reply_Changes_:
       properties:

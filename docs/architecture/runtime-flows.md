@@ -2,7 +2,7 @@
 title: 后台任务与恢复
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-24"
 source_of_truth: "system-overview.md"
 ---
 
@@ -18,6 +18,8 @@ source_of_truth: "system-overview.md"
 4. 关闭时停止领取，等待当前步骤收尾，再关闭 HTTP 客户端。重启后按任务类型恢复，写任务先检查已保存的发送意图，遵循[额度调整](../product/workflows/quota-adjustment.md#中断与复核)的恢复规则。
 
 [M0-02 成员同步](../../apps/server/app/directory/sync.py)在同一企业的共享服务内合并调用。取消一个等待者不会影响其他等待者。最后一名等待者取消时，服务停止后续请求，等待在途数据库事务结束，将尚未发布的轮次标记为失败并清理暂存，再向调用方返回取消。已经提交的完整发布仍然有效。收尾期间到达的调用等旧任务退出后再从首页同步。
+
+[M2-02 用量执行器](../../apps/server/app/usage/executor.py)以[查询行](../data/schema.md#查询与报表)持久化排队状态，每个查询 ID 只领取一次。单实例启动及创建提交后，执行器扫描本企业的 `queued` 记录，按 ID 顺序处理。轮询和离开页面均不影响调度。领取与提交时复核发起会话和 P2 范围，后台执行不续期。资格失效时仅按企业和 ID 将未完成任务标为失败。关闭时取消在途读取，等数据库工作收尾后再关闭企业客户端。
 
 ## 中断后如何继续
 

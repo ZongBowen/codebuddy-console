@@ -109,7 +109,7 @@ test("A05–A06 双超管冲突复核、管理员只读、调处降权与重新�
   }
   await button(reader, "用量查询").click();
   await expect(reader.getByRole("option", { name: /当前周期/ })).toHaveCount(1);
-  await button(reader, "查询名单").click();
+  await button(reader, "发起查询").click();
   await expect(
     reader.getByRole("heading", { name: /纳入 2 人/ }),
   ).toBeVisible();

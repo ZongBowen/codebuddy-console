@@ -1,6 +1,7 @@
 """P2 用量查询。创建时冻结范围，重新打开时检查全部目标后才允许分页。"""
 
 from collections import defaultdict
+from typing import cast
 
 from sqlalchemy import func, select
 
@@ -13,7 +14,7 @@ from app.directory.models import Member, MemberDeparture
 from app.integrations.codebuddy.usage import SHANGHAI
 from app.usage.cycles import recorded_window
 from app.usage.models import UsageQuery, UsageQueryTarget
-from app.usage.schemas import CustomQuery, CycleQuery, QueryScope, Target
+from app.usage.schemas import CustomQuery, CycleQuery, QueryScope, QueryStatus, Target
 from app.usage.windows import actual_window, custom_window
 
 
@@ -119,7 +120,7 @@ def create(
     return reopen(ctx, query.id, Paging())
 
 
-def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
+def authorized_query(ctx: Context, query_id: int) -> UsageQuery:
     enterprise = ctx.actor.enterprise_id
     scope = ctx.readable_department_id
     query = ctx.db.scalar(
@@ -153,6 +154,14 @@ def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
         )
         if ctx.db.scalar(outside.limit(1)):
             raise _not_found()
+    return query
+
+
+def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
+    query = authorized_query(ctx, query_id)
+    targets = select(UsageQueryTarget).where(
+        UsageQueryTarget.enterprise_id == query.enterprise_id, UsageQueryTarget.query_id == query_id
+    )
     total = ctx.db.scalar(select(func.count()).select_from(targets.subquery()))
     if page.sort == "name":
         targets = targets.order_by(UsageQueryTarget.name)
@@ -171,6 +180,11 @@ def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
         timeZone=query.time_zone,
         confirmationTime=query.confirmation_time,
         total=total or 0,
+        status=cast(QueryStatus, query.status),
+        failureReason=query.failure_reason,
+        collectedStart=query.collected_start,
+        collectedEnd=query.collected_end,
+        report=query.report,
         targets=[
             Target(
                 memberId=t.member_id,

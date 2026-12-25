@@ -57,6 +57,8 @@ def test_upgrade_0007_and_enterprise_boundaries(data_dir: Path) -> None:
                 db.execute(insert, args)
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
             db.execute("UPDATE usage_queries SET actual_end=start_at")
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute("UPDATE usage_queries SET status='invalid'")
     command.downgrade(config, "0007")
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT count(*) FROM members").fetchone() == (4,)
@@ -132,3 +134,43 @@ def test_upgrade_preserves_each_departure_before_rejoining(data_dir: Path) -> No
             (3, None, "2026-12-02"),
             (3, "2026-12-08", "2026-12-12"),
         ]
+
+
+def test_downgrade_0009_preserves_query_targets(data_dir: Path) -> None:
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "0008")
+    with closing(sqlite3.connect(data_dir / "console.sqlite3")) as db:
+        db.executescript("""
+            PRAGMA foreign_keys=ON;
+            INSERT INTO members (enterprise_id,user_id,user_name,present,enabled,version)
+                VALUES ('a','u1','成员',1,1,1);
+            INSERT INTO directory_sync_runs (enterprise_id,status,scan,page_num,sampled_at)
+                VALUES ('a','published',1,1,'2026-12-16T00:00:00.000000+00:00');
+            INSERT INTO accounts (enterprise_id,member_id,role,status,session_version,
+                                  login_email,normalized_email)
+                VALUES ('a',1,'super_admin','pending_activation',1,'a@example.com','a@example.com');
+            INSERT INTO usage_queries
+                (enterprise_id,actor_id,unassigned,start_at,actual_end,end_exclusive,
+                 created_at,time_zone)
+                VALUES ('a',1,0,'2026-12-15T00:00:00.000000+00:00',
+                        '2026-12-16T00:00:00.000000+00:00',
+                        '2026-12-16T00:00:00.000000+00:00',
+                        '2026-12-16T01:00:00.000000+00:00','Asia/Shanghai');
+            INSERT INTO usage_query_targets
+                (enterprise_id,query_id,member_id,member_version,user_id,name,
+                 unknown_joined_at,present)
+                VALUES ('a',1,1,1,'u1','成员',0,1);
+        """)
+    command.upgrade(config, "head")
+    with closing(sqlite3.connect(data_dir / "console.sqlite3")) as db:
+        assert db.execute("SELECT status, session_digest FROM usage_queries").fetchall() == [
+            ("scope_only", None)
+        ]
+        assert db.execute(
+            "SELECT name FROM sqlite_master WHERE name='ix_usage_query_queue'"
+        ).fetchone()
+    command.downgrade(config, "0008")
+    with closing(sqlite3.connect(data_dir / "console.sqlite3")) as db:
+        assert db.execute(
+            "SELECT enterprise_id,query_id,member_id,user_id,name FROM usage_query_targets"
+        ).fetchall() == [("a", 1, 1, "u1", "成员")]

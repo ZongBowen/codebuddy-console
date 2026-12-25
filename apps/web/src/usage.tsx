@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { CalendarClock, History, Users } from "lucide-react";
 import type { Profile } from "./api/accounts";
 import { departments, directory } from "./api/departments";
@@ -20,6 +20,41 @@ function time(iso: string, seconds = false) {
     timeStyle: seconds ? "medium" : "short",
     hour12: false,
   });
+}
+
+function CollectionStatus({ scope }: { scope: api.Scope }) {
+  if (!scope.total) return null;
+  switch (scope.status) {
+    case "scope_only":
+      return <p role="status">仅保存了查询范围，未采集用量。</p>;
+    case "queued":
+    case "running":
+      return (
+        <p role="status">
+          {scope.status === "queued" ? "正在排队" : "正在采集用量"}
+          ，可稍后按查询 ID 重开。
+        </p>
+      );
+    case "failed":
+      return (
+        <p role="alert" className="warning">
+          采集失败，{scope.failureReason || "请重新查询"}。本次没有用量结果。
+        </p>
+      );
+    case "complete":
+      return (
+        <p role="status">
+          用量查询已完成
+          {scope.collectedStart && scope.collectedEnd && (
+            <>
+              {" "}
+              · 采集时间 {time(scope.collectedStart, true)} 至{" "}
+              {time(scope.collectedEnd, true)}
+            </>
+          )}
+        </p>
+      );
+  }
 }
 
 export function Usage({
@@ -48,8 +83,30 @@ export function Usage({
     queryFn: directory,
     enabled: specific,
   });
-  const [scope, setScope] = useState<api.Scope>();
+  const [loaded, setLoaded] =
+    useState<Awaited<ReturnType<typeof api.create>>>();
   const [page, setPage] = useState(1);
+  const pending =
+    loaded?.data.status === "queued" || loaded?.data.status === "running";
+  const progress = useQuery({
+    queryKey: ["usage-query", loaded?.data.id, page, loaded?.requestId],
+    queryFn: loaded ? () => api.reopen(loaded.data.id, page) : skipToken,
+    // 创建和手动重开的响应已经是首屏。切换查询时只按轮询间隔更新。
+    initialData: loaded,
+    enabled: pending,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: ({ state }) => {
+      const status = state.data?.data.status;
+      if (state.error || (status !== "queued" && status !== "running"))
+        return false;
+      return Math.min(2000 * 2 ** state.dataUpdateCount, 10000);
+    },
+  });
+  const reply = pending ? progress.data : loaded;
+  const scope = progress.isError ? undefined : reply?.data;
   const action = useAction();
   const options = cycles.data?.data;
   const current = cycles.isError ? undefined : api.currentCycle(options);
@@ -80,11 +137,13 @@ export function Usage({
   const cycleSample = cycles.data?.meta?.sampledAt;
   const groupSample = groups.data?.meta.sampledAt;
   const peopleSample = people.data?.meta.sampledAt;
+  const querySample = reply?.meta?.sampledAt;
   useEffect(() => {
     onSample(cycleSample);
     onSample(groupSample);
     onSample(peopleSample);
-  }, [onSample, cycleSample, groupSample, peopleSample]);
+    onSample(querySample);
+  }, [onSample, cycleSample, groupSample, peopleSample, querySample]);
 
   const selected = choice ?? (current ? "current" : "minute");
   const day = selected === "day";
@@ -96,12 +155,11 @@ export function Usage({
     result: () => Promise<Awaited<ReturnType<typeof api.create>> | undefined>,
     nextPage = 1,
   ) {
-    setScope(undefined);
+    setLoaded(undefined);
     action.run(async () => {
       const reply = await result();
       if (!reply) return;
-      onSample(reply.meta?.sampledAt);
-      setScope(reply.data);
+      setLoaded(reply);
       setPage(nextPage);
     });
   }
@@ -242,7 +300,7 @@ export function Usage({
               disabled={action.busy || (specific && !members)}
             >
               <Users />
-              查询名单
+              {scope?.status === "failed" ? "重新查询" : "发起查询"}
             </button>
           </div>
           {specific && (
@@ -258,6 +316,7 @@ export function Usage({
               </select>
             </label>
           )}
+          <small>启用用量采集后，已确认的历史明细会长期保存。</small>
         </form>
       </section>
       <form
@@ -281,9 +340,14 @@ export function Usage({
           <History />
           重开查询
         </button>
-        <span>仅核对统计区间和人员归属，尚未采集用量。</span>
       </form>
       <Feedback error={action.error} />
+      {loaded && progress.isError && (
+        <>
+          <p>查询 #{loaded.data.id} 的状态更新已停止，可按 ID 重开。</p>
+          <Feedback error={progress.error} />
+        </>
+      )}
       {action.busy && <p role="status">正在读取查询范围…</p>}
       {scope && (
         <section className="panel directory">
@@ -294,6 +358,7 @@ export function Usage({
               </h2>
               <span>按查询时归属汇总 · {time(scope.createdAt, true)}</span>
             </div>
+            <CollectionStatus scope={scope} />
             <p>
               实际区间 {time(scope.startAt)} 至 {time(scope.actualEndExclusive)}
               （不含）

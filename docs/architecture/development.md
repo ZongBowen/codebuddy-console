@@ -8,7 +8,7 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)和 [M2-01 时间与人员范围](#m2-01-时间与人员范围)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)和 [M2-02 完整性与访问控制](#m2-02-完整性与访问控制)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-当前 `alembic current --check-heads` 应显示 `0008 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)和[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前 `alembic current --check-heads` 应显示 `0009 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)、[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)和[每日覆盖与事件表](../data/schema.md#m2-用量查询与历史明细)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0008`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0009`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -239,6 +239,25 @@ pnpm --dir apps/web test:e2e usage.spec.ts departments.spec.ts
 ```
 
 [接口测试](../../apps/server/tests/test_usage_queries.py)覆盖 P2、无订阅、自定义时间、排队和调处后重开。[迁移测试](../../apps/server/tests/test_usage_migration.py)从 `0007` 验证多次离开与回归的历史选人、待分配离开回填和跨企业约束。[浏览器测试](../../apps/web/e2e/usage.spec.ts)在独立的临时服务上先取得当前周期，第二次进入用量页模拟无订阅。另用浏览器时钟和模拟接口核对跨期提交、保留历史选择及最近同步时间。按 ID 读取原名单不触发用量采集。可选确认时间见[运行参数](../operations/configuration.md#运行参数)。
+
+### M2-02 完整性与访问控制
+
+在 `apps/server` 完成 `uv sync --locked` 后运行。测试使用临时 SQLite、虚构事件和模拟上游，不需要企业凭据。
+
+```bash
+uv run --locked pytest -q \
+  tests/test_usage_collection.py tests/test_usage_migration.py \
+  tests/test_usage_queries.py tests/test_usage_details.py
+```
+
+[采集专项](../../apps/server/tests/test_usage_collection.py)用 E1 模拟 HTTP 验证排队、重启、P2 复核、历史复用、滚动起点、采集时刻、零值证据与精度。注入事件插入后的异常，用独立连接检查回滚。[迁移测试](../../apps/server/tests/test_usage_migration.py)核对 `0008` 旧名单升级后保持 `scope_only` 及降级恢复。前端按 [M2-01](#m2-01-时间与人员范围) 的浏览器命令检查轮询、失败提示和撤权退出。
+
+[整月并发回归](../../apps/server/tests/usage_capacity.py)单独运行，每组使用独立进程。测试构造 31 天、每人每天 38 笔虚构事件。模拟首次查询上游读取期间同步目录并排入第二次相同查询，事件首批写入后由另一会话请求 `GET /me`。检查两个报表、一次采集的页数、事件数和每日覆盖数，记录从取得 SQLite 写锁至归还连接的耗时及并发响应时间。内存为测试进程峰值，主库体积不含 WAL。
+
+```bash
+uv run --locked pytest -qs tests/usage_capacity.py -k 280
+uv run --locked pytest -qs tests/usage_capacity.py -k 350
+```
 
 ### 后端检查与构建
 

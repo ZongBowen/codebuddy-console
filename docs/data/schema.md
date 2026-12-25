@@ -8,7 +8,7 @@ source_of_truth: "domain-model.md"
 
 # 数据库表与持久化约束
 
-[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，`0005` 增加[会话和链接](#m1-02-会话和链接)，`0006` 增加[研发处与归属](#m1-03-研发处与归属)，`0007` 支持[调处撤权](#m1-03-调处撤权)，`0008` 建立[周期和查询范围](#m2-01-时间与人员范围)。其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
+[迁移基线](../../apps/server/migrations/versions)为 `0001`。[M0-02 目录表](#m0-02-目录表)由 `0002` 建立，[M1-01 账户表](#m1-01-账户表)由 `0003` 建立，`0004` 移除目录邮箱及来源追踪字段，`0005` 增加[会话和链接](#m1-02-会话和链接)，`0006` 增加[研发处与归属](#m1-03-研发处与归属)，`0007` 支持[调处撤权](#m1-03-调处撤权)，`0008` 建立[周期和查询范围](#m2-01-时间与人员范围)，`0009` 接入[查询状态、每日覆盖和历史事件](#m2-用量查询与历史明细)。其他业务结构仍为提案。领域关系见[领域模型](domain-model.md)。SQLAlchemy 模型描述目标结构，Alembic 迁移记录结构演进。
 
 ## 持久化约束
 
@@ -94,11 +94,11 @@ source_of_truth: "domain-model.md"
 
 ## M2 用量查询与历史明细
 
-[M2-01](#m2-01-时间与人员范围) 已保存查询输入和目标。每日覆盖与事件仍为 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md) 的拟建表和索引。历史事件字段和数值精度按 [ADR-0013](../architecture/decisions/ADR-0013-usage-event-fields.md) 设计。时间语义、计费规则和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
+[M2-01](#m2-01-时间与人员范围) 已保存查询输入和目标。[M2-02](../../specs/m2/tasks.md#m2-02-完整性与访问控制) 已实现每日覆盖与事件表及索引，沿用 [ADR-0012](../architecture/decisions/ADR-0012-usage-day-coverage.md)。历史事件字段和数值精度按 [ADR-0013](../architecture/decisions/ADR-0013-usage-event-fields.md) 设计。时间语义、计费规则和零值依据由 [C3 明细联调](../contracts/codebuddy-integration.md#c3-成员用量明细)复核。两张历史表独立于报表、查询 ID 和研发处。无采集版本表或有效版本指针。
 
 ### 每日完整覆盖
 
-`usage_day_coverage` 只保存达到确认时间并完整提交的自然日。以下字段均非空。
+`usage_day_coverage` 只保存达到确认时间并完整提交的自然日。除兼容旧记录的采样起止列外，以下字段均非空。
 
 | 字段 | 来源与约束 |
 | --- | --- |
@@ -106,7 +106,7 @@ source_of_truth: "domain-model.md"
 | `enterprise_id`、`member_id` | 同企业复合外键引用成员，按上游 `userId` 解析本地成员 ID |
 | `usage_date` | 企业时区自然日，使用 `YYYY-MM-DD`。E1 取北京时间日期。约束 `UNIQUE (enterprise_id, member_id, usage_date)` |
 | `event_count`、`total_consumed` | 当日所属明细的实际行数和十进制合计。行数为非负整数，合计存固定 8 位小数的十进制文本，均无默认值 |
-| `collected_at`、`evidence` | UTC 采集时间和完整性或零值依据。记录依据类型及适用接入配置，禁止存原始响应或游标 |
+| `collected_at`、`collected_start`、`collected_end`、`evidence` | `collected_at` 保留 UTC 采集结束时间。新记录同时保存实际采样起止时间，旧记录缺少起止列时按 `collected_at` 作为单点范围。`evidence` 为 JSON 文本，字段 `type` 取 `detail` 或 `zero_summary`，`profile` 取采集客户端的 `ReadProfile.version`。禁止存原始响应或游标 |
 
 写入前核对条数、合计和每行的本地日期。已确认无事件的零用量日保留一条覆盖，条数和合计均为零，无子行。有零消耗明细时仍按实际条数保留。缺少覆盖记录表示尚未完整采集，不能按零统计。
 
@@ -143,7 +143,8 @@ source_of_truth: "domain-model.md"
 先按权限确定目标，用第一条查询逐人核对所需日期。整日直接使用日合计。首尾不足整日时，针对对应覆盖使用第二条查询，将[实际统计区间](../product/workflows/usage.md#时间和人员范围)的整分钟边界转为 UTC，按半开区间过滤。保留每笔事件，不建分钟汇总表。对同一时段只取其中一种结果。应用层用十进制求和，避免 SQLite 把文本转成浮点数。
 
 ```sql
-SELECT id, usage_date, event_count, total_consumed, collected_at, evidence
+SELECT id, usage_date, event_count, total_consumed,
+       collected_at, collected_start, collected_end, evidence
 FROM usage_day_coverage
 WHERE enterprise_id = :enterprise_id AND member_id = :member_id
   AND usage_date >= :first_date AND usage_date < :end_date_exclusive
@@ -173,7 +174,9 @@ ORDER BY e.usage_time, e.id;
 
 ### 查询与报表
 
-下表为 M2-02 接入采集后的目标结构。
+[迁移 0009](../../apps/server/migrations/versions/0009_用量每日覆盖与历史事件.py) 保留原 ID 和名单。原查询默认标为 `scope_only`，不会在升级后发起采集。降回 `0008` 会丢失历史两表及查询的状态与结果，仅在临时库演练。
+
+`usage_queries.status` 限定为 `scope_only`、`queued`、`running`、`complete` 或 `failed`。按企业、状态和 ID 建立索引 `ix_usage_query_queue`。排队和运行期间以可空的 `session_digest` 关联原会话摘要，结束时清空。会话过期或记录清理后任务无法通过复核，不依赖会话外键保留查询。摘要不进入响应。仅失败时填写 `failure_reason`，仅成功时保存 JSON 报表 `report`。非空成功查询的 `collected_start` 和 `collected_end` 取所有用到的历史覆盖与远程采样时间的最小值和最大值。
 
 | 表 | 主要字段 | 约束与用途 |
 | --- | --- | --- |

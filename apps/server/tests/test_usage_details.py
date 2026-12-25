@@ -111,6 +111,19 @@ async def test_segments_batches_and_cursor_reset(
         )
 
 
+async def test_each_31_day_segment_rechecks_its_own_rolling_start(
+    client: CodeBuddyClient, remote: Remote
+) -> None:
+    remote.now = datetime(2026, 12, 16, 15, 59, 58, tzinfo=UTC)
+    remote.advance = timedelta(seconds=3)
+    remote.queue.extend([page(), page()])
+    start = datetime(2026, 9, 18, tzinfo=SHANGHAI)
+    end = datetime(2026, 10, 20, tzinfo=SHANGHAI)
+    result = await read_details(client, [A], TimeWindow(start, end), clock=remote.clock)
+    assert not result.events
+    assert len(remote.calls) == 2
+
+
 async def test_empty_and_bad_ranges_never_send(client: CodeBuddyClient, remote: Remote) -> None:
     assert not (await read_details(client, [], WINDOW, clock=remote.clock)).events
     for size in (0, 1001):

@@ -16,6 +16,7 @@ import httpx
 
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
+from app.integrations.codebuddy.profiles import PROFILES as SERVICE_PROFILES
 from app.integrations.codebuddy.usage import SHANGHAI, ReadProfile, TimeWindow
 from app.usage.details import read_details
 from app.usage.reader import MemberReport, UsageReader, UsageResult, exact_sum
@@ -25,16 +26,7 @@ MEMBER_UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.ASCI
 PROFILES = {
     "utc-exclusive": (ReadProfile(name="utc-exclusive"), False),
     "utc-inclusive": (ReadProfile(name="utc-inclusive"), True),
-    "e1-20261215": (
-        ReadProfile(
-            daily_zone=SHANGHAI,
-            batch_per_page=True,
-            legacy_unlimited=True,
-            e1_details=True,
-            name="e1-20261215",
-        ),
-        True,
-    ),
+    "e1-20261215": (SERVICE_PROFILES["e1-20261215"], True),
 }
 
 

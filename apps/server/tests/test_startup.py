@@ -1,6 +1,6 @@
 import sqlite3
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from functools import partial
 from pathlib import Path
 
@@ -104,6 +104,37 @@ async def test_restart_and_connection_settings(migrated_dir: Path, head: str) ->
                     assert connection.exec_driver_sql("PRAGMA busy_timeout").scalar_one() == 5000
             with pytest.raises(RuntimeError, match="数据目录已被占用"):
                 command.upgrade(Config(ALEMBIC_INI), "head")
+
+
+@pytest.mark.anyio
+async def test_startup_passes_configured_usage_profile(
+    migrated_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from app.integrations.codebuddy.profiles import get_profile
+
+    config_path = tmp_path / "enterprise.env"
+    config_path.write_text(
+        "baseUrl=https://api.copilot.tencent.com/api/v1\nenterpriseId=demo\napiKey=test\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CODEBUDDY_ENTERPRISE_FILE", str(config_path))
+    monkeypatch.setenv("CODEBUDDY_PUBLIC_ORIGIN", "https://console.example.com")
+    monkeypatch.setenv("CODEBUDDY_USAGE_PROFILE", "e1-20261215")
+    captured: dict[str, object] = {}
+
+    @asynccontextmanager
+    async def fake_enterprise_client(config: Path, *, profile: object = None):
+        captured["config"] = config
+        captured["profile"] = profile
+        yield SimpleNamespace(enterprise_id="demo", profile=profile)
+
+    monkeypatch.setattr("app.main.enterprise_client", fake_enterprise_client)
+    async with app.router.lifespan_context(app) as state:
+        assert state is not None
+        assert captured["config"] == config_path
+        assert captured["profile"] == get_profile("e1-20261215")
 
 
 @pytest.mark.anyio

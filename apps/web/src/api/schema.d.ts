@@ -403,7 +403,7 @@ export interface paths {
         put?: never;
         /**
          * 创建用量查询并保存时间与人员范围
-         * @description P2。选择已观测周期或带时区的整分钟起止。省略成员取可见范围，空数组不选人。仅返回查询范围和首屏名单。
+         * @description P2。冻结时间与名单。需采集时先返回排队中的查询 ID，按 ID 读取进度和结果。
          */
         post: operations["create_query_api_v1_usage_queries_post"];
         delete?: never;
@@ -420,8 +420,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 重新打开用量查询范围
-         * @description P2。整份复核后分页返回原名单与归属。meta.sampledAt 为本次鉴权的目录采样时间。
+         * 重新打开用量查询并读取采集状态
+         * @description P2。整份复核后返回原名单、归属及状态，仅完成时提供报表。
          */
         get: operations["read_query_api_v1_usage_queries__id__get"];
         put?: never;
@@ -826,6 +826,21 @@ export interface components {
             total: number;
             /** Targets */
             targets: components["schemas"]["Target"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scope_only" | "queued" | "running" | "complete" | "failed";
+            /** Failurereason */
+            failureReason?: string | null;
+            /** Collectedstart */
+            collectedStart?: string | null;
+            /** Collectedend */
+            collectedEnd?: string | null;
+            /** Report */
+            report?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Reply[Changes] */
         Reply_Changes_: {

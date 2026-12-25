@@ -81,11 +81,13 @@ def create_session(
     return raw
 
 
-def current(db: Session, enterprise: str, raw: str, now: datetime) -> LoginSession | None:
+def _session_by_digest(
+    db: Session, enterprise: str, session_digest: str, now: datetime
+) -> LoginSession | None:
     return db.scalar(
         select(LoginSession).where(
             LoginSession.enterprise_id == enterprise,
-            LoginSession.digest == digest(raw),
+            LoginSession.digest == session_digest,
             LoginSession.idle_until > timestamp(now),
             LoginSession.expires_at > timestamp(now),
             LoginSession.revoked_at.is_(None),
@@ -139,6 +141,9 @@ def verify(encoded: str | None, password: str) -> bool:
         return False
 
 
+type Permission = Literal["public", "P1", "P2", "P3:read", "P3:write", "P4"]
+
+
 class Authentication:
     def __init__(self, directory: DirectorySync, origin: str) -> None:
         self.directory = directory
@@ -146,6 +151,7 @@ class Authentication:
         self.enterprise = directory.enterprise_id
         self.limits = RateLimit()
         self.slots = asyncio.Semaphore(2)
+        self.usage_ready = asyncio.Event()
 
     async def compute[T, **P](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         async with self.slots:
@@ -154,7 +160,7 @@ class Authentication:
     async def prepare(self, raw: str) -> str:
         def ensure(db: Session) -> str:
             now = self.directory.clock()
-            if current(db, self.enterprise, raw, now):
+            if _session_by_digest(db, self.enterprise, digest(raw), now):
                 return raw
             cutoff = timestamp(now - EXPIRED_RETENTION)
             for model in (LoginSession, AccountToken):
@@ -167,44 +173,23 @@ class Authentication:
 
         return await cancellable_write(self.directory.engine, ensure)
 
-
-@dataclass(frozen=True)
-class Access:
-    auth: Authentication
-    raw: str
-
-    def _session(self, db: Session, now: datetime) -> LoginSession:
-        session = current(db, self.auth.enterprise, self.raw, now)
-        if session is None:
-            raise unauthorized()
-        return session
-
-    async def check_local_session(self, *, logout: bool = False) -> None:
-        """仅校验本地会话。退出只撤销当前登录，不读取成员目录。"""
-
-        def check(db: Session) -> None:
-            now = self.auth.directory.clock()
-            session = self._session(db, now)
-            if logout:
-                if session.account_id is None:
-                    raise unauthorized()
-                session.revoked_at = timestamp(now)
-
-        await cancellable_write(self.auth.directory.engine, check)
-
-    async def run[T](
+    async def run_with_session[T](
         self,
-        permission: Literal["public", "P1", "P2", "P3:read", "P3:write", "P4"],
+        session_digest: str,
+        permission: Permission,
         step: Callable[[Context], T],
         *,
         manual: bool = False,
+        touch: bool = False,
     ) -> T:
-        directory = self.auth.directory
-        enterprise = self.auth.enterprise
+        directory = self.directory
+        enterprise = self.enterprise
 
         def execute(db: Session, *, sync_first: bool = False) -> T:
             now = directory.clock()
-            session = self._session(db, now)
+            session = _session_by_digest(db, enterprise, session_digest, now)
+            if session is None:
+                raise unauthorized()
             account = None
             department = None
             if permission != "public":
@@ -239,7 +224,8 @@ class Access:
                     )
                     if permission in ("P2", "P3:read") and department is None:
                         raise Denied(403, "FORBIDDEN", "尚未分配研发处，请联系超级管理员")
-                session.idle_until = min(session.expires_at, timestamp(now + IDLE))
+                if touch:
+                    session.idle_until = min(session.expires_at, timestamp(now + IDLE))
             if sync_first:
                 # 手动同步也要先核验 P3，退出写事务后才访问上游。
                 raise DirectoryExpired("手动刷新")
@@ -252,6 +238,42 @@ class Access:
             pass
         await directory.sync()
         return await cancellable_write(directory.engine, execute)
+
+
+@dataclass(frozen=True)
+class Access:
+    auth: Authentication
+    raw: str
+
+    def _session(self, db: Session, now: datetime) -> LoginSession:
+        session = _session_by_digest(db, self.auth.enterprise, digest(self.raw), now)
+        if session is None:
+            raise unauthorized()
+        return session
+
+    async def check_local_session(self, *, logout: bool = False) -> None:
+        """仅校验本地会话。退出只撤销当前登录，不读取成员目录。"""
+
+        def check(db: Session) -> None:
+            now = self.auth.directory.clock()
+            session = self._session(db, now)
+            if logout:
+                if session.account_id is None:
+                    raise unauthorized()
+                session.revoked_at = timestamp(now)
+
+        await cancellable_write(self.auth.directory.engine, check)
+
+    async def run[T](
+        self,
+        permission: Permission,
+        step: Callable[[Context], T],
+        *,
+        manual: bool = False,
+    ) -> T:
+        return await self.auth.run_with_session(
+            digest(self.raw), permission, step, manual=manual, touch=True
+        )
 
     async def login(self, email: str, password: str) -> str:
         normalized = normalize_email(email)

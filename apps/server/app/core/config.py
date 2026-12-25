@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     data_dir: Path
     enterprise_file: Path | None = None
     public_origin: str | None = None
+    usage_profile: str = Field(default="default", pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
     usage_confirmation_time: str | None = Field(
         default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
     )

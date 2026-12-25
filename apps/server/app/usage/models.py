@@ -1,6 +1,14 @@
 """用量查询的输入。采集结果不参与选人和授权。"""
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKeyConstraint,
+    Index,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -54,6 +62,8 @@ class UsageQuery(Base):
         CheckConstraint("start_at < actual_end AND actual_end <= end_exclusive"),
         CheckConstraint("actual_end <= created_at"),
         CheckConstraint("NOT unassigned OR department_id IS NULL"),
+        Index("ix_usage_query_queue", "enterprise_id", "status", "id"),
+        CheckConstraint("status IN ('scope_only', 'queued', 'running', 'complete', 'failed')"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -70,6 +80,12 @@ class UsageQuery(Base):
     created_at: Mapped[str]
     time_zone: Mapped[str]
     confirmation_time: Mapped[str | None]
+    status: Mapped[str] = mapped_column(default="scope_only")
+    session_digest: Mapped[str | None]
+    failure_reason: Mapped[str | None]
+    collected_start: Mapped[str | None]
+    collected_end: Mapped[str | None]
+    report: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
 
 
 class UsageQueryTarget(Base):
@@ -96,3 +112,75 @@ class UsageQueryTarget(Base):
     department_id: Mapped[int | None]
     department_name: Mapped[str | None]
     department_version: Mapped[int | None]
+
+
+class UsageDayCoverage(Base):
+    """已完成提交的企业成员自然日。缺行表示该日尚未核实。"""
+
+    __tablename__ = "usage_day_coverage"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("enterprise_id", "member_id"), ("members.enterprise_id", "members.id")
+        ),
+        UniqueConstraint("enterprise_id", "id"),
+        UniqueConstraint("enterprise_id", "member_id", "usage_date"),
+        CheckConstraint("event_count >= 0"),
+        Index("ix_usage_day_coverage_member_date", "enterprise_id", "member_id", "usage_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enterprise_id: Mapped[str]
+    member_id: Mapped[int]
+    usage_date: Mapped[str]
+    event_count: Mapped[int]
+    total_consumed: Mapped[str]
+    collected_at: Mapped[str]
+    # 兼容早期只有单点采样时间的记录。新记录保存实际采集区间。
+    collected_start: Mapped[str | None]
+    collected_end: Mapped[str | None]
+    evidence: Mapped[str]
+
+
+class UsageEvent(Base):
+    """上游明细中纳入计费的逐行事件，不按来源标识去重。"""
+
+    __tablename__ = "usage_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("enterprise_id", "coverage_id"),
+            ("usage_day_coverage.enterprise_id", "usage_day_coverage.id"),
+        ),
+        Index("ix_usage_events_time", "enterprise_id", "coverage_id", "usage_time"),
+        CheckConstraint("credit_consumed >= 0"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enterprise_id: Mapped[str]
+    coverage_id: Mapped[int]
+    user_id: Mapped[str]
+    user_name: Mapped[str | None]
+    usage_time_raw: Mapped[str]
+    usage_time: Mapped[str]
+    credit_consumed: Mapped[str]
+    record_id: Mapped[str | None]
+    request_id: Mapped[str | None]
+    event_id: Mapped[str | None]
+    event_type: Mapped[str | None]
+    message_id: Mapped[str | None]
+    trigger_id: Mapped[str | None]
+    principal_type: Mapped[str]
+    consumption_type: Mapped[str | None]
+    package_id: Mapped[str | None]
+    model_name: Mapped[str | None]
+    client: Mapped[str | None]
+    client_id: Mapped[str | None]
+    app_name: Mapped[str | None]
+    app_type: Mapped[str | None]
+    instance_id: Mapped[str | None]
+    oneid_user_id: Mapped[str | None]
+    oneid_union_id: Mapped[str | None]
+    oneid_alias_id: Mapped[str | None]
+    oneid_username: Mapped[str | None]
+    department_id: Mapped[str | None]
+    department_info: Mapped[str | None] = mapped_column(Text)
+    missing_fields: Mapped[list[str]] = mapped_column(JSON)

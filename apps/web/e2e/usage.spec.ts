@@ -7,10 +7,11 @@ test("A06、A07、A09 周期、自定义时间与调处后重开名单", async (
   await button(page, "用量查询").click();
   const period = page.getByLabel("统计时间");
   await expect(period.getByRole("option", { name: /当前周期/ })).toHaveCount(1);
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect(
     page.getByRole("heading", { name: "查询 #1 · 纳入 5 人" }),
   ).toBeVisible();
+  await expect(page.getByText(/仅保存了查询范围，未采集用量/)).toBeVisible();
   await expect(page.getByText(/已截到创建时的完整分钟/)).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "示例成员" }),
@@ -28,14 +29,14 @@ test("A06、A07、A09 周期、自定义时间与调处后重开名单", async (
   await page.getByLabel("成员范围").selectOption("some");
   const members = page.getByRole("listbox");
   await expect(members.getByRole("option")).toHaveCount(5);
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect(page.getByText("无符合条件的成员")).toBeVisible();
   await expect(page.getByText(/实际区间 .*14:30 至 .*15:00/)).toBeVisible();
   await members.selectOption("3");
   await period.selectOption("day");
   await page.getByLabel("开始日期").fill("2026-12-01");
   await page.getByLabel("结束日期").fill("2026-12-05");
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect(
     page.getByRole("heading", { name: "查询 #3 · 纳入 1 人" }),
   ).toBeVisible();
@@ -66,7 +67,7 @@ test("A06、A07、A09 周期、自定义时间与调处后重开名单", async (
   await page
     .getByRole("combobox", { name: "研发处" })
     .selectOption({ label: "甲处" });
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect(
     page.getByRole("heading", { name: "查询 #4 · 纳入 1 人" }),
   ).toBeVisible();
@@ -142,6 +143,7 @@ async function cyclePage(page: Page, stale = false) {
           timeZone: "Asia/Shanghai",
           confirmationTime: null,
           total: 0,
+          status: "complete",
           targets: [],
         },
         meta: { sampledAt: instant(create ? 3 : 4) },
@@ -167,7 +169,7 @@ test("A07 到期换用新周期，保留明确选择的历史周期，顶部使�
     period.getByRole("option", { name: /当前周期.*08:01 至 .*08:02/ }),
   ).toHaveCount(1);
   await expectSample(page, 1);
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expectSample(page, 3);
   expect(submitted).toEqual([2]);
 
@@ -178,7 +180,7 @@ test("A07 到期换用新周期，保留明确选择的历史周期，顶部使�
   ).toHaveCount(1);
   await expect(period).toHaveValue("1");
   await expectSample(page, 3);
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect.poll(() => submitted).toEqual([2, 1]);
   await page.getByLabel("查询 ID").fill("42");
   await button(page, "重开查询").click();
@@ -190,7 +192,7 @@ test("A07 到期换用新周期，保留明确选择的历史周期，顶部使�
 test("A07 提交时补读新周期，自定义时间跨期不变", async ({ page }) => {
   const { period, submitted } = await cyclePage(page);
   await page.clock.setSystemTime(new Date(epoch + 60000));
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect.poll(() => submitted).toEqual([2]);
   await period.selectOption("minute");
   await page.getByLabel("开始时间").fill("2026-12-01T14:30");
@@ -207,13 +209,124 @@ test("A07 定时器延迟且上游仍返回过期周期时禁止按当前周期�
   const { period, submitted, observations } = await cyclePage(page, true);
   // 直接跳过边界，不先触发定时器，验证提交路径也会重读。
   await page.clock.setSystemTime(new Date(epoch + 60000));
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect(page.getByRole("status")).toContainText("当前周期边界异常");
   await expect(period.getByRole("option", { name: /当前周期/ })).toHaveCount(0);
   expect(submitted).toEqual([]);
   await page.clock.fastForward(60000);
   expect(observations()).toBe(2);
   await period.selectOption("1");
-  await button(page, "查询名单").click();
+  await button(page, "发起查询").click();
   await expect.poll(() => submitted).toEqual([1]);
+});
+
+test("A08、A17 按 ID 轮询并显示失败原因，重新查询完成后停止轮询", async ({
+  page,
+}) => {
+  await cyclePage(page);
+  let id = 40;
+  let polls = 0;
+  await page.route("**/api/v1/usage/queries**", async (route) => {
+    const create = route.request().method() === "POST";
+    if (create) id++;
+    else {
+      expect(route.request().url()).toContain(`/usage/queries/${id}?page=1`);
+      polls++;
+    }
+    const status = create
+      ? "queued"
+      : id === 42
+        ? "complete"
+        : polls === 1
+          ? "running"
+          : "failed";
+    await route.fulfill({
+      json: {
+        data: {
+          id,
+          status,
+          cycleId: 1,
+          startAt: instant(0),
+          endExclusive: instant(1),
+          actualEndExclusive: instant(1),
+          createdAt: instant(2),
+          timeZone: "Asia/Shanghai",
+          confirmationTime: "00:00",
+          total: 1,
+          targets: [
+            { memberId: 1, userId: "demo", name: "样例成员", present: true },
+          ],
+          failureReason: status === "failed" ? "用量精度异常" : null,
+          collectedStart: status === "complete" ? instant(2) : null,
+          collectedEnd: status === "complete" ? instant(3) : null,
+        },
+        meta: { sampledAt: instant(polls) },
+        requestId: "scope",
+      },
+    });
+  });
+  await button(page, "发起查询").click();
+  await expect(page.getByText(/正在排队/)).toBeVisible();
+  await page.clock.fastForward(2100);
+  await expect(page.getByText(/正在采集用量/)).toBeVisible();
+  await page.clock.fastForward(4100);
+  await expect(page.getByRole("alert")).toContainText("用量精度异常");
+  await expect(page.getByRole("alert")).toContainText("本次没有用量结果");
+  await page.clock.fastForward(5000);
+  expect(polls).toBe(2);
+  await button(page, "重新查询").click();
+  await expect(page.getByRole("heading", { name: /查询 #42/ })).toBeVisible();
+  await page.clock.fastForward(2100);
+  await expect(page.getByRole("status")).toContainText(
+    /用量查询已完成.*08:02:00.*08:03:00/,
+  );
+  await expectSample(page, 3);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.clock.fastForward(5000);
+  expect(polls).toBe(3);
+});
+
+test("P2 重开正在采集的查询，轮询时撤权清除名单并返回登录页", async ({
+  page,
+}) => {
+  await cyclePage(page);
+  let reads = 0;
+  await page.route("**/api/v1/usage/queries/7?*", async (route) => {
+    reads++;
+    if (reads > 1) {
+      await route.fulfill({
+        status: 401,
+        json: {
+          error: { code: "UNAUTHORIZED", message: "会话已失效" },
+          requestId: "expired",
+        },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: {
+          id: 7,
+          status: "running",
+          total: 1,
+          targets: [
+            { memberId: 1, userId: "demo", name: "样例成员", present: true },
+          ],
+          startAt: instant(0),
+          endExclusive: instant(1),
+          actualEndExclusive: instant(1),
+          createdAt: instant(2),
+        },
+        requestId: "pending",
+      },
+    });
+  });
+  await page.getByLabel("查询 ID").fill("7");
+  await button(page, "重开查询").click();
+  await expect(page.getByText("样例成员")).toBeVisible();
+  await page.clock.fastForward(2100);
+  await expect(button(page, "登录")).toBeVisible();
+  await expect(page.getByText("样例成员")).toHaveCount(0);
+  await page.clock.fastForward(5000);
+  expect(reads).toBe(2);
 });

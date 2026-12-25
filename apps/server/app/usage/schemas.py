@@ -6,6 +6,7 @@ from pydantic import Field, StrictBool
 from app.accounts.schemas import Model
 
 Identifier = Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
+QueryStatus = Literal["scope_only", "queued", "running", "complete", "failed"]
 
 
 class UsageMeta(Model):
@@ -69,3 +70,8 @@ class QueryScope(Model):
     confirmationTime: str | None
     total: int
     targets: list[Target]
+    status: QueryStatus
+    failureReason: str | None = None
+    collectedStart: str | None = None
+    collectedEnd: str | None = None
+    report: dict[str, object] | None = None

@@ -21,6 +21,8 @@ from app.departments.routes import router as department_router
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
+from app.integrations.codebuddy.profiles import get_profile
+from app.usage import executor
 from app.usage.routes import router as usage_router
 
 logger = logging.getLogger("uvicorn.app")
@@ -42,15 +44,20 @@ async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
     with open_database(settings.data_dir) as engine:
         revision = check_database(engine)
         logger.info("数据库检查通过 database=ok migration=%s", revision)
+        executor.recover_running(engine)
         state: dict[str, object] = {"engine": engine, "migration_version": revision}
         if settings.enterprise_file is None:
             yield state
             return
         origin = public_origin(settings.public_origin or "")
-        async with enterprise_client(settings.enterprise_file) as client:
-            state["auth"] = Authentication(DirectorySync(engine, client), origin)
+        async with enterprise_client(
+            settings.enterprise_file, profile=get_profile(settings.usage_profile)
+        ) as client:
+            auth = Authentication(DirectorySync(engine, client), origin)
+            state["auth"] = auth
             state["usage_confirmation_time"] = settings.usage_confirmation_time
-            yield state
+            async with executor.running(auth):
+                yield state
 
 
 class HealthData(BaseModel):

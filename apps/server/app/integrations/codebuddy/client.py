@@ -1,7 +1,7 @@
 import asyncio
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from typing import Literal
@@ -12,7 +12,7 @@ from pydantic import BaseModel, SecretStr
 
 from .details import MAX_PAGE_SIZE, DetailPage, MemberEvent
 from .members import PAGE_SIZE, MemberPage
-from .usage import CycleData, QueryPage, ReadProfile, TimeWindow
+from .usage import SHANGHAI, CycleData, QueryPage, ReadProfile, TimeWindow
 
 type ReadPath = Literal[
     "members",
@@ -135,7 +135,7 @@ class CodeBuddyClient:
         *,
         params: dict[str, int] | None = None,
         payload: dict[str, object] | None = None,
-        before_request: Callable[[], None] | None = None,
+        before_request: Callable[[], object] | None = None,
     ) -> tuple[T, str | None]:
         if before_request:
             before_request()
@@ -178,6 +178,7 @@ class CodeBuddyClient:
         *,
         window: TimeWindow | None,
         end_inclusive: bool,
+        before_request: Callable[[], object] | None = None,
     ) -> tuple[QueryPage, str | None]:
         if not user_ids or page_num < 1 or not 1 <= page_size <= 500:
             raise ValueError("成员或分页参数无效")
@@ -187,11 +188,21 @@ class CodeBuddyClient:
             "pageSize": page_size,
         }
         if window is None:
-            return await self._read("usage/members/limit-query", QueryPage, payload=payload)
+            return await self._read(
+                "usage/members/limit-query",
+                QueryPage,
+                payload=payload,
+                before_request=before_request,
+            )
         payload.update(
             window.parameters(end_inclusive=end_inclusive, zone=self.profile.daily_zone or UTC)
         )
-        return await self._read("usage/members/query", QueryPage, payload=payload)
+        return await self._read(
+            "usage/members/query",
+            QueryPage,
+            payload=payload,
+            before_request=before_request,
+        )
 
     async def detail_page(
         self,
@@ -215,7 +226,10 @@ class CodeBuddyClient:
         def check_range() -> None:
             # 退避期间也可能刚好越过滚动起点。
             now = clock().astimezone(UTC)
-            if start < now - timedelta(days=90):
+            day_start = datetime.combine(
+                start.astimezone(SHANGHAI).date(), time.min, SHANGHAI
+            ).astimezone(UTC)
+            if day_start < now - timedelta(days=90):
                 raise CodeBuddyError("明细起点超出滚动 90 天")
             if end > now:
                 raise CodeBuddyError("明细区间尚未结束")

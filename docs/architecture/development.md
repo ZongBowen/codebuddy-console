@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-25"
+last_reviewed: "2026-12-26"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)和 [M2-02 完整性与访问控制](#m2-02-完整性与访问控制)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)和 [M2-03 看板与下钻](#m2-03-看板与下钻)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -263,6 +263,19 @@ for days in 31 62; do
 done
 uv run --locked pytest -qs tests/usage_capacity.py -k full-fields
 ```
+
+### M2-03 看板与下钻
+
+在仓库根目录完成依赖安装后运行。Playwright 使用独立临时库、模拟 E1 和本地生产构建。看板服务只在测试脚本带 `--dashboard` 参数时启用四人样例与模拟限额变更。
+
+```bash
+uv run --locked --directory apps/server pytest -q tests/test_dashboard.py tests/test_web.py
+pnpm --dir apps/web test
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e dashboard.spec.ts usage.spec.ts
+```
+
+[看板接口测试](../../apps/server/tests/test_dashboard.py)验证 P2 和原筛选复用。[浏览器测试](../../apps/web/e2e/dashboard.spec.ts)在两个独立会话内检查 A16–A17，真实调额后回读留待 M3。
 
 ### 后端检查与构建
 

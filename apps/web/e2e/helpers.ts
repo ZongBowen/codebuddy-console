@@ -19,7 +19,11 @@ export async function openLink(page: Page, link: string) {
   const { origin, pathname, hash } = new URL(link);
   const target = origin + pathname;
   if (
-    ![url(), process.env.DEPARTMENT_URL! + "/login"].includes(target) ||
+    ![
+      url(),
+      process.env.DEPARTMENT_URL! + "/login",
+      process.env.DASHBOARD_URL! + "/login",
+    ].includes(target) ||
     !hash
   )
     throw new Error("一次性链接目标错误");

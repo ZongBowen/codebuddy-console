@@ -1817,6 +1817,87 @@ paths:
               schema:
                 $ref: '#/components/schemas/Failure'
           description: Service Unavailable
+  /api/v1/usage/queries/{id}/refresh:
+    post:
+      summary: 按原条件刷新或重新查询
+      description: P2。复核原 ID，按原周期或自定义范围和原始筛选新建查询，重新确定实际截点和归属。
+      operationId: refresh_query_api_v1_usage_queries__id__refresh_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_QueryScope_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
   /api/v1/usage/queries/{id}:
     get:
       summary: 重新打开用量查询并读取采集状态
@@ -1874,6 +1955,244 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UsageReply_QueryScope_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/usage/queries/{id}/departments:
+    get:
+      summary: 比较研发处用量
+      description: 企业范围 P2。按成功快照的研发处归属分组，待分配单列。
+      operationId: department_usage_api_v1_usage_queries__id__departments_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_list_DepartmentUsage__'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/usage/queries/{id}/members:
+    get:
+      summary: 读取用量概览与成员排行
+      description: P2。复核整份成功报表后按原归属筛选，汇总所选范围，按用量降序分页。
+      operationId: member_ranking_api_v1_usage_queries__id__members_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: departmentId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Departmentid
+      - name: unassigned
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Unassigned
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_UsageRanking_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/usage/queries/{id}/members/{memberId}:
+    get:
+      summary: 读取成员用量与当前限额
+      description: P2。读取当前限额前后均核对权限。仅确认同一当前周期时提供利用率与剩余量。
+      operationId: member_usage_api_v1_usage_queries__id__members__memberId__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: memberId
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Memberid
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReply_MemberDetail_'
         '401':
           content:
             application/json:
@@ -2261,6 +2580,42 @@ components:
       required:
       - name
       title: DepartmentName
+    DepartmentUsage:
+      properties:
+        totalUsed:
+          type: string
+          title: Totalused
+        memberCount:
+          type: integer
+          title: Membercount
+        activeCount:
+          type: integer
+          title: Activecount
+        averageUsed:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Averageused
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+      additionalProperties: false
+      type: object
+      required:
+      - totalUsed
+      - memberCount
+      - activeCount
+      - averageUsed
+      - departmentId
+      - departmentName
+      title: DepartmentUsage
     Email:
       properties:
         email:
@@ -2417,6 +2772,44 @@ components:
       - email
       - password
       title: Login
+    MemberDetail:
+      properties:
+        member:
+          $ref: '#/components/schemas/MemberUsage'
+        limitKind:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          - unknown
+          - departed
+          title: Limitkind
+        currentLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Currentlimit
+        observedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Observedat
+        utilizationPercent:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Utilizationpercent
+        remaining:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Remaining
+      additionalProperties: false
+      type: object
+      required:
+      - member
+      - limitKind
+      title: MemberDetail
     MemberInfo:
       properties:
         id:
@@ -2768,6 +3161,48 @@ components:
       - targets
       - status
       title: QueryScope
+    RankedMember:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        userId:
+          type: string
+          title: Userid
+        name:
+          type: string
+          title: Name
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+        totalUsed:
+          type: string
+          title: Totalused
+        present:
+          type: boolean
+          title: Present
+        unknownJoinedAt:
+          type: boolean
+          title: Unknownjoinedat
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - userId
+      - name
+      - departmentId
+      - departmentName
+      - totalUsed
+      - present
+      - unknownJoinedAt
+      title: RankedMember
     Reply_Changes_:
       properties:
         data:
@@ -3006,6 +3441,21 @@ components:
       required:
       - sampledAt
       title: UsageMeta
+    UsageRanking:
+      properties:
+        summary:
+          $ref: '#/components/schemas/UsageSummary'
+        members:
+          items:
+            $ref: '#/components/schemas/RankedMember'
+          type: array
+          title: Members
+      additionalProperties: false
+      type: object
+      required:
+      - summary
+      - members
+      title: UsageRanking
     UsageReply_CycleOptions_:
       properties:
         data:
@@ -3022,6 +3472,22 @@ components:
       - data
       - meta
       title: UsageReply[CycleOptions]
+    UsageReply_MemberDetail_:
+      properties:
+        data:
+          $ref: '#/components/schemas/MemberDetail'
+        meta:
+          $ref: '#/components/schemas/UsageMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: UsageReply[MemberDetail]
     UsageReply_QueryScope_:
       properties:
         data:
@@ -3038,6 +3504,41 @@ components:
       - data
       - meta
       title: UsageReply[QueryScope]
+    UsageReply_UsageRanking_:
+      properties:
+        data:
+          $ref: '#/components/schemas/UsageRanking'
+        meta:
+          $ref: '#/components/schemas/UsageMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: UsageReply[UsageRanking]
+    UsageReply_list_DepartmentUsage__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/DepartmentUsage'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/UsageMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: UsageReply[list[DepartmentUsage]]
     UsageReport:
       properties:
         memberCount:
@@ -3058,3 +3559,27 @@ components:
       - totalUsed
       - members
       title: UsageReport
+    UsageSummary:
+      properties:
+        totalUsed:
+          type: string
+          title: Totalused
+        memberCount:
+          type: integer
+          title: Membercount
+        activeCount:
+          type: integer
+          title: Activecount
+        averageUsed:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Averageused
+      additionalProperties: false
+      type: object
+      required:
+      - totalUsed
+      - memberCount
+      - activeCount
+      - averageUsed
+      title: UsageSummary

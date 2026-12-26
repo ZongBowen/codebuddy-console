@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-25"
+last_reviewed: "2026-12-26"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -73,7 +73,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 ### 用量查询范围
 
-[M2-01](../../specs/m2/tasks.md#m2-01-时间与人员范围) 已接入下列 P2 接口，沿用账户接口的会话与写请求防护。成功返回 `200`，响应禁止缓存。三个接口的 `meta.sampledAt` 是本次鉴权所用完整目录的采样时间，供工作区更新最近同步时间。重开或翻页时该值可更新，`data` 仍取原查询的时间和名单。[M2-02](../../specs/m2/tasks.md#m2-02-完整性与访问控制) 在同一查询 ID 下返回[采集状态和结果](#用量查询示例)。
+[M2-01](../../specs/m2/tasks.md#m2-01-时间与人员范围) 已接入下列 P2 接口，沿用账户接口的会话与写请求防护。成功返回 `200`，响应禁止缓存。这些接口的 `meta.sampledAt` 是本次鉴权所用完整目录的采样时间，供工作区更新最近同步时间。重开或翻页时该值可更新，`data` 仍取原查询的时间和名单。[M2-02](../../specs/m2/tasks.md#m2-02-完整性与访问控制) 在同一查询 ID 下返回[采集状态和结果](#用量查询示例)。
 
 | 方法与路径 | 请求及结果 |
 | --- | --- |
@@ -83,6 +83,21 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 无业务范围的管理员返回 403。越界对象、混合越界名单或不可访问的查询与不存在的对象一样返回 404。自定义端点格式或分钟对齐错误返回 `422 INVALID_MINUTE`，倒置或相同端点返回 `422 INVALID_WINDOW`。截断后无完整分钟返回 `422 NO_COMPLETE_MINUTE`，不保存查询。
 
+### 看板与成员下钻
+
+[M2-03](../../specs/m2/tasks.md#m2-03-看板与下钻) 的入口均受 P2 保护，沿用上面的会话、写请求防护和 `meta.sampledAt`。每次访问先复核原始选择与全部目标。查询不存在、越界或指定的成员不在快照中统一返回 `404 NOT_FOUND`。未完成或失败的查询不能读取统计和明细。
+
+| 方法与路径 | 请求及结果 |
+| --- | --- |
+| `POST /usage/queries/{id}/refresh` | 无需请求体。刷新或失败重查都用原始筛选和请求区间创建新 ID，重新判断权限、归属与完整分钟截点。选择已记录的周期时沿用其 ID。超管刷新管理员的查询仍限定原研发处 |
+| `GET /usage/queries/{id}/departments` | 仅企业范围的 P2，其他管理员返回 403。按原归属返回各组人数、正消耗人数、总量与人均，待分配组的 ID、名称均为 `null` |
+| `GET /usage/queries/{id}/members` | 可传 `departmentId` 或 `unassigned=true` 下钻。返回所选范围的整份 `summary` 和当前页 `members`。按用量降序、同额按成员 ID 升序，支持 `page`、`pageSize`，默认每页 20 人，最多 100 人 |
+| `GET /usage/queries/{id}/members/{memberId}` | `member` 取成功快照。另读当前限额，返回 `limitKind`、`currentLimit` 与限额观测时间 `observedAt`。不返回调额记录、操作人或原因 |
+
+`summary` 中 `memberCount` 为纳入人数，`activeCount` 仅统计原值大于零的人。`totalUsed` 为 8 位小数字符串，`averageUsed` 为两位小数字符串，空名单时为 `null`。分组与排行均在显示舍入前计算。例如四人样例下钻甲处后，合计为 `"12.50000000"`，纳入 2 人，1 人有消耗，人均 `"6.25"`。
+
+`limitKind` 区分 `limited`、`unlimited`、`unknown` 和 `departed`。只有确认查询与观测属于同一当前周期且限额为正数时，才返回百分数 `utilizationPercent` 和可为负的 `remaining`。无法核实时不替换原用量，也不将限额补为零。
+
 ## 接口目录
 
 下表仍为设计草案。成员详情待后续里程碑，手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
@@ -90,8 +105,6 @@ source_of_truth: "../product/roles-and-permissions.md"
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
 | 成员 | `GET /members/{id}` | P3，只返回当前可见成员及授权字段。管理员不可读取调额历史或最近调额信息 |
-| 用量结果 | `GET /usage/queries/{id}/members` | P2，状态与结果共用查询 ID，按当前身份重新限制范围 |
-| 研发处统计 | `GET /usage/queries/{id}/departments` | 具有企业范围的 P2 |
 | 调额 | `POST /quota-previews`、`GET /quota-previews/{id}`、`POST /quota-operations` | P5，预览限本人，确认需要 `Idempotency-Key` |
 | 复核 | `POST /quota-operations/{id}/reconcile`、`POST /quota-operations/{id}/resolve` | P5，前者只读核实，后者记录处置原因 |
 | 结果与日志 | `GET /quota-operations/{id}`、`GET /jobs`、`GET /jobs/{id}`、`GET /audit-logs` | P6，企业任务、逐人调额历史、调额批次与审计仅限超管。管理员通过 P2 查询可见用量进度 |
@@ -159,7 +172,7 @@ source_of_truth: "../product/roles-and-permissions.md"
 }
 ```
 
-重查时重新核对权限和归属，缺失与未确认部分重新读取，不提供按失败成员补查的接口。刷新与看板交互由 M2-03 验证。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
+重查时重新核对权限和归属，缺失与未确认部分重新读取，不提供按失败成员补查的接口。刷新和下钻使用[同一组查询子资源](#看板与成员下钻)。状态判定见[查询与完整性](../product/workflows/usage.md#查询与完整性)。
 
 ## 调额示例
 

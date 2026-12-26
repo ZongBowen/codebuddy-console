@@ -1,4 +1,4 @@
-import { request, type Schema } from "./accounts";
+import { ApiError, request, type Schema } from "./accounts";
 
 export type Scope = Schema["QueryScope"];
 type Meta = Schema["UsageMeta"];
@@ -21,6 +21,14 @@ export const create = (body: Schema["CycleQuery"] | Schema["CustomQuery"]) =>
 export const reopen = (id: number, page: number) =>
   request<Scope, Meta>(`usage/queries/${id}?page=${page}`);
 
+// 已有报表及其子资源用 404 隐藏越权。创建或刷新时的 404 也可能来自新筛选。
+export function reportDenied(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(error.code)
+  );
+}
+
 // 日期控件提供包含末日的公历日期。按日期加一，再附北京时间偏移，不经过浏览器本地时区。
 export function days(start: string, last: string) {
   const next = new Date(last + "T00:00:00Z");
@@ -30,3 +38,23 @@ export function days(start: string, last: string) {
     endExclusive: next.toISOString().slice(0, 10) + "T00:00:00+08:00",
   };
 }
+
+export const refresh = (id: number) =>
+  request<Scope, Meta>(`usage/queries/${id}/refresh`, "POST");
+
+export const comparison = (id: number) =>
+  request<Schema["DepartmentUsage"][], Meta>(`usage/queries/${id}/departments`);
+
+export const ranking = (id: number, page: number, group?: number | null) => {
+  const params = new URLSearchParams({ page: String(page) });
+  if (group === null) params.set("unassigned", "true");
+  else if (group !== undefined) params.set("departmentId", String(group));
+  return request<Schema["UsageRanking"], Meta>(
+    `usage/queries/${id}/members?${params.toString()}`,
+  );
+};
+
+export const detail = (id: number, member: number) =>
+  request<Schema["MemberDetail"], Meta>(
+    `usage/queries/${id}/members/${member}`,
+  );

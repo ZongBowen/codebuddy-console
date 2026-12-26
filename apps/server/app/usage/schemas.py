@@ -90,3 +90,41 @@ class QueryScope(Model):
     collectedStart: str | None = None
     collectedEnd: str | None = None
     report: UsageReport | None = None
+
+
+class RankingQuery(Model):
+    departmentId: int | None = Field(default=None, gt=0, le=2**63 - 1)
+    unassigned: bool = False
+    page: int = Field(default=1, ge=1, le=1_000_000)
+    pageSize: int = Field(default=20, ge=1, le=100)
+
+
+class UsageSummary(Model):
+    totalUsed: str
+    memberCount: int
+    activeCount: int
+    averageUsed: str | None
+
+
+class DepartmentUsage(UsageSummary):
+    departmentId: int | None
+    departmentName: str | None
+
+
+class RankedMember(MemberUsage):
+    present: bool
+    unknownJoinedAt: bool
+
+
+class UsageRanking(Model):
+    summary: UsageSummary
+    members: list[RankedMember]
+
+
+class MemberDetail(Model):
+    member: MemberUsage
+    limitKind: Literal["limited", "unlimited", "unknown", "departed"]
+    currentLimit: int | None = None
+    observedAt: str | None = None
+    utilizationPercent: str | None = None
+    remaining: str | None = None

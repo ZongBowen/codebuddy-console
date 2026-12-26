@@ -8,10 +8,11 @@ if (process.env.TEST_WORKER_INDEX === undefined)
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 
 // 各组浏览器分别使用独立的临时库和限流计数，避免并行运行时互相影响。
-function server(stderr: RegExp) {
+function server(stderr: RegExp, args = "") {
   return {
     command:
-      "uv run --locked --directory ../server python -m scripts.serve_test",
+      "uv run --locked --directory ../server python -m scripts.serve_test" +
+      args,
     wait: { stderr },
     gracefulShutdown: { signal: "SIGINT" as const, timeout: 10000 },
   };
@@ -29,6 +30,10 @@ export default defineConfig({
   webServer: [
     server(/测试服务地址 (?<console_url>http:\/\/127\.0\.0\.1:\d+)/),
     server(/测试服务地址 (?<usage_url>http:\/\/127\.0\.0\.1:\d+)/),
+    server(
+      /测试服务地址 (?<dashboard_url>http:\/\/127\.0\.0\.1:\d+)/,
+      " --dashboard",
+    ),
     server(/测试服务地址 (?<department_url>http:\/\/127\.0\.0\.1:\d+)/),
   ],
 });

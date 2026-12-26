@@ -188,10 +188,42 @@ P2。冻结时间与名单。需采集时先返回排队中的查询 ID，按 ID
 
 响应状态码 200、401、403、404、422、429、503
 
+## 按原条件刷新或重新查询
+
+`POST /api/v1/usage/queries/{id}/refresh` · `refresh_query_api_v1_usage_queries__id__refresh_post`
+
+P2。复核原 ID，按原周期或自定义范围和原始筛选新建查询，重新确定实际截点和归属。
+
+响应状态码 200、401、403、404、422、429、503
+
 ## 重新打开用量查询并读取采集状态
 
 `GET /api/v1/usage/queries/{id}` · `read_query_api_v1_usage_queries__id__get`
 
 P2。整份复核后返回原名单、归属及状态，仅完成时提供报表。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 比较研发处用量
+
+`GET /api/v1/usage/queries/{id}/departments` · `department_usage_api_v1_usage_queries__id__departments_get`
+
+企业范围 P2。按成功快照的研发处归属分组，待分配单列。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 读取用量概览与成员排行
+
+`GET /api/v1/usage/queries/{id}/members` · `member_ranking_api_v1_usage_queries__id__members_get`
+
+P2。复核整份成功报表后按原归属筛选，汇总所选范围，按用量降序分页。
+
+响应状态码 200、401、403、404、422、429、503
+
+## 读取成员用量与当前限额
+
+`GET /api/v1/usage/queries/{id}/members/{memberId}` · `member_usage_api_v1_usage_queries__id__members__memberId__get`
+
+P2。读取当前限额前后均核对权限。仅确认同一当前周期时提供利用率与剩余量。
 
 响应状态码 200、401、403、404、422、429、503

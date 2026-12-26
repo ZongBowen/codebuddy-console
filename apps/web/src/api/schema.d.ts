@@ -412,6 +412,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usage/queries/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 按原条件刷新或重新查询
+         * @description P2。复核原 ID，按原周期或自定义范围和原始筛选新建查询，重新确定实际截点和归属。
+         */
+        post: operations["refresh_query_api_v1_usage_queries__id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage/queries/{id}": {
         parameters: {
             query?: never;
@@ -424,6 +444,66 @@ export interface paths {
          * @description P2。整份复核后返回原名单、归属及状态，仅完成时提供报表。
          */
         get: operations["read_query_api_v1_usage_queries__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/queries/{id}/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 比较研发处用量
+         * @description 企业范围 P2。按成功快照的研发处归属分组，待分配单列。
+         */
+        get: operations["department_usage_api_v1_usage_queries__id__departments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/queries/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取用量概览与成员排行
+         * @description P2。复核整份成功报表后按原归属筛选，汇总所选范围，按用量降序分页。
+         */
+        get: operations["member_ranking_api_v1_usage_queries__id__members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/queries/{id}/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取成员用量与当前限额
+         * @description P2。读取当前限额前后均核对权限。仅确认同一当前周期时提供利用率与剩余量。
+         */
+        get: operations["member_usage_api_v1_usage_queries__id__members__memberId__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -607,6 +687,21 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DepartmentUsage */
+        DepartmentUsage: {
+            /** Totalused */
+            totalUsed: string;
+            /** Membercount */
+            memberCount: number;
+            /** Activecount */
+            activeCount: number;
+            /** Averageused */
+            averageUsed: string | null;
+            /** Departmentid */
+            departmentId: number | null;
+            /** Departmentname */
+            departmentName: string | null;
+        };
         /** Email */
         Email: {
             /** Email */
@@ -693,6 +788,23 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MemberDetail */
+        MemberDetail: {
+            member: components["schemas"]["MemberUsage"];
+            /**
+             * Limitkind
+             * @enum {string}
+             */
+            limitKind: "limited" | "unlimited" | "unknown" | "departed";
+            /** Currentlimit */
+            currentLimit?: number | null;
+            /** Observedat */
+            observedAt?: string | null;
+            /** Utilizationpercent */
+            utilizationPercent?: string | null;
+            /** Remaining */
+            remaining?: string | null;
         };
         /** MemberInfo */
         MemberInfo: {
@@ -854,6 +966,25 @@ export interface components {
             collectedEnd?: string | null;
             report?: components["schemas"]["UsageReport"] | null;
         };
+        /** RankedMember */
+        RankedMember: {
+            /** Memberid */
+            memberId: number;
+            /** Userid */
+            userId: string;
+            /** Name */
+            name: string;
+            /** Departmentid */
+            departmentId: number | null;
+            /** Departmentname */
+            departmentName: string | null;
+            /** Totalused */
+            totalUsed: string;
+            /** Present */
+            present: boolean;
+            /** Unknownjoinedat */
+            unknownJoinedAt: boolean;
+        };
         /** Reply[Changes] */
         Reply_Changes_: {
             data: components["schemas"]["Changes"];
@@ -990,9 +1121,25 @@ export interface components {
             /** Sampledat */
             sampledAt: string;
         };
+        /** UsageRanking */
+        UsageRanking: {
+            summary: components["schemas"]["UsageSummary"];
+            /** Members */
+            members: components["schemas"]["RankedMember"][];
+        };
         /** UsageReply[CycleOptions] */
         UsageReply_CycleOptions_: {
             data: components["schemas"]["CycleOptions"];
+            meta: components["schemas"]["UsageMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** UsageReply[MemberDetail] */
+        UsageReply_MemberDetail_: {
+            data: components["schemas"]["MemberDetail"];
             meta: components["schemas"]["UsageMeta"];
             /**
              * Requestid
@@ -1010,6 +1157,27 @@ export interface components {
              */
             requestId?: string;
         };
+        /** UsageReply[UsageRanking] */
+        UsageReply_UsageRanking_: {
+            data: components["schemas"]["UsageRanking"];
+            meta: components["schemas"]["UsageMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** UsageReply[list[DepartmentUsage]] */
+        UsageReply_list_DepartmentUsage__: {
+            /** Data */
+            data: components["schemas"]["DepartmentUsage"][];
+            meta: components["schemas"]["UsageMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
         /** UsageReport */
         UsageReport: {
             /** Membercount */
@@ -1018,6 +1186,17 @@ export interface components {
             totalUsed: string;
             /** Members */
             members: components["schemas"]["MemberUsage"][];
+        };
+        /** UsageSummary */
+        UsageSummary: {
+            /** Totalused */
+            totalUsed: string;
+            /** Membercount */
+            memberCount: number;
+            /** Activecount */
+            activeCount: number;
+            /** Averageused */
+            averageUsed: string | null;
         };
     };
     responses: never;
@@ -2913,6 +3092,87 @@ export interface operations {
             };
         };
     };
+    refresh_query_api_v1_usage_queries__id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_QueryScope_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     read_query_api_v1_usage_queries__id__get: {
         parameters: {
             query?: {
@@ -2937,6 +3197,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageReply_QueryScope_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    department_usage_api_v1_usage_queries__id__departments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_list_DepartmentUsage__"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    member_ranking_api_v1_usage_queries__id__members_get: {
+        parameters: {
+            query?: {
+                departmentId?: number | null;
+                unassigned?: boolean;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_UsageRanking_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    member_usage_api_v1_usage_queries__id__members__memberId__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                memberId: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReply_MemberDetail_"];
                 };
             };
             /** @description Unauthorized */

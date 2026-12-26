@@ -18,7 +18,7 @@ from app.usage.schemas import CustomQuery, CycleQuery, QueryScope, QueryStatus, 
 from app.usage.windows import actual_window, custom_window
 
 
-def _not_found() -> Denied:
+def not_found() -> Denied:
     return Denied(404, "NOT_FOUND", "查询或所选范围不存在")
 
 
@@ -26,7 +26,7 @@ def _targets(ctx: Context, query: UsageQuery) -> list[UsageQueryTarget]:
     enterprise = query.enterprise_id
     scope = ctx.readable_department_id
     if scope is not None and (query.unassigned or query.department_id not in (None, scope)):
-        raise _not_found()
+        raise not_found()
     if query.unassigned and query.department_id is not None:
         raise Denied(422, "INVALID_INPUT", "研发处与待分配不能同时筛选")
     if query.department_id is not None and not ctx.db.scalar(
@@ -36,7 +36,7 @@ def _targets(ctx: Context, query: UsageQuery) -> list[UsageQueryTarget]:
             Department.archived_at.is_(None),
         )
     ):
-        raise _not_found()
+        raise not_found()
     stmt = current_members(enterprise)
     if scope is not None:
         stmt = stmt.where(Assignment.department_id == scope, Member.present)
@@ -49,7 +49,7 @@ def _targets(ctx: Context, query: UsageQuery) -> list[UsageQueryTarget]:
         stmt = stmt.where(Member.id.in_(requested))
     rows = ctx.db.execute(stmt.order_by(Member.id)).all()
     if requested is not None and len(rows) != len(set(requested)):
-        raise _not_found()
+        raise not_found()
 
     # 只检查已授权人员的在册经历。未知加入日期可能早于本地首次同步。
     earlier: dict[int, list[str | None]] = defaultdict(list)
@@ -127,7 +127,7 @@ def authorized_query(ctx: Context, query_id: int) -> UsageQuery:
         select(UsageQuery).where(UsageQuery.enterprise_id == enterprise, UsageQuery.id == query_id)
     )
     if query is None or (scope is not None and query.scope_department_id != scope):
-        raise _not_found()
+        raise not_found()
     targets = select(UsageQueryTarget).where(
         UsageQueryTarget.enterprise_id == enterprise, UsageQueryTarget.query_id == query_id
     )
@@ -147,13 +147,13 @@ def authorized_query(ctx: Context, query_id: int) -> UsageQuery:
             requested = set(query.requested_member_ids)
             allowed = visible.where(Assignment.member_id.in_(requested))
             if set(ctx.db.scalars(allowed)) != requested:
-                raise _not_found()
+                raise not_found()
         outside = targets.where(
             UsageQueryTarget.department_id.is_distinct_from(scope)
             | UsageQueryTarget.member_id.not_in(visible)
         )
         if ctx.db.scalar(outside.limit(1)):
-            raise _not_found()
+            raise not_found()
     return query
 
 
@@ -198,3 +198,21 @@ def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
             for t in rows
         ],
     )
+
+
+def refresh(ctx: Context, query_id: int, confirmation_time: str | None) -> QueryScope:
+    original = authorized_query(ctx, query_id)
+    # 超管重查管理员的 ID 时也不能把原来的单处查询扩大到全企业。
+    selection: dict[str, object] = dict(
+        departmentId=original.department_id or original.scope_department_id,
+        unassigned=original.unassigned,
+    )
+    if original.requested_member_ids is not None:
+        selection["memberIds"] = original.requested_member_ids
+    if original.cycle_id is not None:
+        body = CycleQuery.model_validate(selection | {"cycleId": original.cycle_id})
+    else:
+        body = CustomQuery.model_validate(
+            selection | {"startAt": original.start_at, "endExclusive": original.end_exclusive}
+        )
+    return create(ctx, body, confirmation_time)

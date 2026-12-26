@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { button, login } from "./helpers";
 
 test("A06、A07、A09 周期、自定义时间与调处后重开名单", async ({ page }) => {
@@ -284,6 +284,160 @@ test("A08、A17 按 ID 轮询并显示失败原因，重新查询完成后停止
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.clock.fastForward(5000);
   expect(polls).toBe(3);
+});
+
+const unavailable = (route: Route) =>
+  route.fulfill({
+    status: 503,
+    json: {
+      requestId: "unavailable",
+      error: { code: "UNAVAILABLE", message: "服务暂时不可用" },
+    },
+  });
+
+test("复审 CR-003 刷新任务翻页失败时按新 ID 重试并继续跟踪采集", async ({
+  page,
+}) => {
+  await cyclePage(page);
+  await button(page, "发起查询").click();
+  const targets = Array.from({ length: 21 }, (_, i) => ({
+    memberId: i + 1,
+    name: `样例成员${i + 1}`,
+    userId: `demo-${i + 1}`,
+    present: true,
+  }));
+  const task = {
+    id: 43,
+    cycleId: 1,
+    startAt: instant(0),
+    endExclusive: instant(1),
+    actualEndExclusive: instant(1),
+    createdAt: instant(2),
+    total: targets.length,
+  };
+  let rechecks = 0;
+  await page.route("**/usage/queries/42?page=1", (route) => {
+    rechecks++;
+    return route.fallback();
+  });
+  await page.route("**/usage/queries/42/departments", (route) =>
+    route.fulfill({ json: { requestId: "groups", data: [] } }),
+  );
+  await page.route("**/usage/queries/42/members?*", (route) =>
+    route.fulfill({
+      json: {
+        requestId: "ranking",
+        data: {
+          summary: {
+            totalUsed: "0",
+            memberCount: 0,
+            activeCount: 0,
+            averageUsed: null,
+          },
+          members: [],
+        },
+      },
+    }),
+  );
+  await page.route("**/usage/queries/42/refresh", (route) =>
+    route.fulfill({
+      json: {
+        requestId: "queued",
+        data: { ...task, status: "queued", targets: targets.slice(0, 20) },
+      },
+    }),
+  );
+  let reads = 0;
+  await page.route("**/usage/queries/43?page=2", (route) => {
+    if (++reads === 1) return unavailable(route);
+    const status = reads === 2 ? "running" : "failed";
+    return route.fulfill({
+      json: {
+        requestId: status,
+        data: {
+          ...task,
+          status,
+          failureReason: status === "failed" ? "用量精度异常" : null,
+          targets: targets.slice(20),
+        },
+      },
+    });
+  });
+  await button(page, "刷新").click();
+  await expect(page.getByText(/正在排队/)).toBeVisible();
+  await button(page, "下一页").click();
+  await expect(page.getByRole("alert")).toContainText("服务暂时不可用");
+  await expect(page.getByText(/刷新失败/)).toHaveCount(0);
+  const retry = button(page, "重试读取查询 #43 第 2 页");
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByText("样例成员21")).toBeVisible();
+  await expect(page.getByText(/正在采集用量/)).toBeVisible();
+  expect(rechecks).toBe(0);
+  // 只有新任务确实采集失败后，才允许复核并展示上次成功的 ID。
+  await page.clock.fastForward(5000);
+  await expect(page.getByRole("alert")).toContainText("用量精度异常");
+  await expect(page.getByRole("heading", { name: /查询 #43/ })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "上次成功结果" }),
+  ).toContainText("上次成功结果 · 查询 #42");
+  expect(reads).toBe(3);
+  expect(rechecks).toBe(1);
+});
+
+test("复审 CR-004 重查遇到 503 或断网保留失败任务，拒绝访问时清除", async ({
+  page,
+}) => {
+  await cyclePage(page);
+  await page.route("**/usage/queries", (route) =>
+    route.fulfill({
+      json: {
+        requestId: "failed",
+        data: {
+          id: 41,
+          status: "failed",
+          failureReason: "无法核实零用量",
+          startAt: instant(0),
+          endExclusive: instant(1),
+          actualEndExclusive: instant(1),
+          createdAt: instant(2),
+          total: 1,
+          targets: [
+            { memberId: 1, name: "样例成员", userId: "demo", present: true },
+          ],
+        },
+      },
+    }),
+  );
+  let posts = 0;
+  await page.route("**/usage/queries/41/refresh", (route) => {
+    expect(route.request().method()).toBe("POST");
+    if (++posts === 1) return unavailable(route);
+    if (posts === 2) return route.abort("failed");
+    return route.fulfill({
+      status: 404,
+      json: {
+        requestId: "missing",
+        error: { code: "NOT_FOUND", message: "查询或所选范围不存在" },
+      },
+    });
+  });
+  await button(page, "发起查询").click();
+  const retry = button(page, "重新查询");
+  const header = page.getByRole("heading", { name: /查询 #41/ });
+  for (const message of [/服务暂时不可用/, /请检查网络后重试/]) {
+    await retry.click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(header).toBeVisible();
+    await expect(page.getByText(/无法核实零用量/)).toBeVisible();
+    await expect(retry).toBeEnabled();
+  }
+  await retry.click();
+  await expect(page.getByRole("alert")).toContainText("查询或所选范围不存在");
+  await expect(header).toHaveCount(0);
+  await expect(page.getByText(/样例成员|无法核实零用量/)).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(posts).toBe(3);
 });
 
 test("P2 重开正在采集的查询，轮询时撤权清除名单并返回登录页", async ({

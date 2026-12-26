@@ -1,5 +1,6 @@
 """为 Chrome 启动临时单实例。仅使用进程内模拟目录，不加载企业配置。"""
 
+import json
 import os
 import secrets
 import socket
@@ -24,8 +25,10 @@ from app.accounts.service import bootstrap
 from app.core.database import ALEMBIC_INI, check_database, open_database
 from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyClient
-from app.integrations.codebuddy.usage import SHANGHAI
+from app.integrations.codebuddy.profiles import get_profile
+from app.integrations.codebuddy.usage import SHANGHAI, ReadProfile
 from app.main import create_app
+from app.usage import executor
 
 
 class Directory:
@@ -68,18 +71,77 @@ class Directory:
         )
 
 
+class DashboardDirectory:
+    """A16 四人样例。首日提供全部消费，实时段每人一笔零值，模拟限额变更。"""
+
+    def __init__(self) -> None:
+        self.today = datetime.now(SHANGHAI).replace(hour=0, minute=0, second=0, microsecond=0)
+        self.first = self.today - timedelta(days=1)
+        self.limit = 10
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        data: dict[str, object]
+        if path.endswith("/members"):
+            rows = [
+                {"userId": str(UUID(int=i)), "userName": name, "enabled": True}
+                for i, name in enumerate(["甲处主管", "甲处同事", "乙处同事", "新成员"], 1)
+            ]
+            data = {"pageNum": 1, "pageSize": 200, "totalCount": len(rows), "items": rows}
+        elif path.endswith("/quota-cycle"):
+            end = self.today + timedelta(days=2)
+            data = {
+                "cycleType": "monthly",
+                "cycleMode": "default",
+                "cycleStart": self.first.isoformat(),
+                "cycleEnd": (end - timedelta(seconds=1)).isoformat(),
+                "nextCycleStart": end.isoformat(),
+            }
+        else:
+            body = json.loads(request.content)
+            users = body["userIds"]
+            if path.endswith("/limit-query"):
+                rows = [{"userId": uid, "cycleLimit": self.limit} for uid in users]
+                self.limit = 20
+            else:
+                assert path.endswith("/usage/members/detail")
+                start = datetime.fromisoformat(body["timeRange"]["startTime"])
+                amounts = [12.5, 0, 7.25, 0.25]
+                rows = [
+                    {
+                        "principalType": "user",
+                        "userId": uid,
+                        "usageTime": start.strftime("%Y-%m-%d %H:%M:%S"),
+                        "creditConsumed": amounts[UUID(uid).int - 1] if start == self.first else 0,
+                    }
+                    for uid in users
+                ]
+            data = {
+                "pageNum": 1,
+                "pageSize": body["pageSize"],
+                "totalCount": len(rows),
+                "items": rows,
+            }
+        return httpx.Response(200, json={"code": 0, "data": data})
+
+
 def serve(data_dir: Path, listener: socket.socket) -> None:
     origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
     app = create_app()
+    dashboard = "--dashboard" in sys.argv
+    upstream = DashboardDirectory() if dashboard else Directory()
+    profile = get_profile("e1-20261215") if dashboard else ReadProfile()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
         with open_database(data_dir) as engine:
             check_database(engine)
             async with httpx.AsyncClient(
-                base_url="https://example.invalid", transport=httpx.MockTransport(Directory())
+                base_url="https://example.invalid", transport=httpx.MockTransport(upstream)
             ) as http:
-                client = CodeBuddyClient(http, "demo", SecretStr(secrets.token_hex()))
+                client = CodeBuddyClient(
+                    http, "demo", SecretStr(secrets.token_hex()), profile=profile
+                )
                 directory = DirectorySync(engine, client)
                 auth = Authentication(directory, origin)
                 uid = UUID(int=1)
@@ -89,7 +151,11 @@ def serve(data_dir: Path, listener: socket.socket) -> None:
                 guest = Access(auth, await auth.prepare(""))
                 await guest.consume("activation", link.split("=")[1], os.environ["E2E_PASSWORD"])
                 print(f"测试服务地址 {origin}", file=sys.stderr, flush=True)
-                yield {"auth": auth}
+                if dashboard:
+                    async with executor.running(auth):
+                        yield {"auth": auth, "usage_confirmation_time": "00:00"}
+                else:
+                    yield {"auth": auth}
 
     app.router.lifespan_context = lifespan
     config = uvicorn.Config(app, lifespan="on", use_colors=False, access_log=False)

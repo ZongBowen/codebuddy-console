@@ -43,6 +43,11 @@ class Upstream:
         self.cycle: dict[str, str] | None = None
         self.zero = True
         self.respond: Callable[[dict], httpx.Response] | None = None
+        self.limit: dict = {"cycleLimit": 10}
+        self.limit_calls: list[list[str]] = []
+        self.limit_started = asyncio.Event()
+        self.limit_release = asyncio.Event()
+        self.limit_release.set()
         self.pause_at = 1
         self.calls: list[dict] = []
         self.summaries: list[dict] = []
@@ -63,6 +68,17 @@ class Upstream:
         with closing(sqlite3.connect(self.directory.path, timeout=0.5)) as db:
             db.execute("BEGIN IMMEDIATE")
         body = json.loads(request.content)
+        if request.url.path.endswith("/usage/members/limit-query"):
+            self.limit_calls.append(body["userIds"])
+            self.limit_started.set()
+            await self.limit_release.wait()
+            data = {
+                "pageNum": 1,
+                "pageSize": body["pageSize"],
+                "totalCount": 1,
+                "items": [{"userId": body["userIds"][0], "operator": "不可见", **self.limit}],
+            }
+            return httpx.Response(200, json={"code": 0, "data": data})
         is_detail = request.url.path.endswith("/usage/members/detail")
         if is_detail:
             self.calls.append(body)

@@ -23,6 +23,8 @@ from app.integrations.codebuddy.client import CodeBuddyClient
 from app.integrations.codebuddy.enterprise import BASE_URL
 from app.main import create_app
 
+pytest_plugins = ("usage_support",)
+
 
 @pytest.fixture(autouse=True)
 def isolate_enterprise_config(monkeypatch: pytest.MonkeyPatch) -> None:

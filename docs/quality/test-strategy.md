@@ -2,7 +2,7 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-24"
+last_reviewed: "2026-12-25"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: "../product/scope.md"
 
 [M2-01 查询范围](../../specs/m2/tasks.md#m2-01-时间与人员范围)用模拟周期和发布目录验证 A06、A07、A09 的时间与人员选择。按[开发指南](../architecture/development.md#m2-01-时间与人员范围)运行迁移、查询、目录与调处回归。跨分钟排队用已保存范围调用模拟明细接口，核对截点不动。旧库和连续完整同步均验证重新加入前的历史名单。比对原始筛选与实际目标，切换读取配置验证周期隔离。浏览器重查和重开旧 ID 分别核对新旧归属，并用受控时钟检查跨周期提交与最近同步时间。历史采集和看板验收由 M2-02、M2-03 覆盖。
 
-[M2-02 采集测试](../../apps/server/tests/test_usage_collection.py)通过创建和重开接口驱动 E1 模拟上游，覆盖排队期间会话失效、取消、重启、分页越过滚动起点和事务回滚。[开发指南](../architecture/development.md#m2-02-完整性与访问控制)列出单独运行的整月容量回归。用量页通过[浏览器测试](../../apps/web/e2e/usage.spec.ts)核对进度、终态、重新查询和撤权后停止轮询。
+[M2-02 采集测试](../../apps/server/tests/test_usage_collection.py)通过创建和重开接口驱动 E1 模拟上游，覆盖排队期间会话失效、取消、重启、分页越过滚动起点和事务回滚。[自然日测试](../../apps/server/tests/test_usage_history.py)核对取数边界和采样范围。[批量测试](../../apps/server/tests/test_usage_batches.py)在提交前中断子进程，重开同一临时库检查整次回滚、旧报表和跨年清理。[访问控制测试](../../apps/server/tests/test_usage_access.py)覆盖本处筛选、旧快照、共享 ID、调处和停用。[开发指南](../architecture/development.md#m2-02-完整性与访问控制)列出独立运行的 31 日和 62 日容量回归。用量页通过[浏览器测试](../../apps/web/e2e/usage.spec.ts)核对进度、终态、重新查询和撤权后停止轮询。
 
 ## 权限回归
 

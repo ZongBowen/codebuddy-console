@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-24"
+last_reviewed: "2026-12-25"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -143,6 +143,8 @@ source_of_truth: "../product/roles-and-permissions.md"
 | `queued`、`running` | E1 需要远程读数时先返回 ID 和冻结名单。前端按当前页退避轮询 `GET /api/v1/usage/queries/81`，终态、请求失败或离开页面时停止。可按原 ID 重开 |
 | `complete` | `report` 包含本次汇总及逐人用量。空名单直接完成，采集时间为空。启用 E1 且全量命中本地覆盖时也直接完成。混合取数的 `collectedStart`、`collectedEnd` 覆盖复用数据和远程读数的采样时间 |
 | `failed` | 显示脱敏的 `failureReason`，本次无报表和采集时间。按当前筛选重新提交创建新 ID，复用已提交的整日数据 |
+
+成功时 `report` 按 `UsageReport` 返回 `totalUsed`、`memberCount` 和整份 `members`。每条 `MemberUsage` 只含 `memberId`、`userId`、`name`、`departmentId`、`departmentName`、`totalUsed`。用量为固定 8 位小数的字符串，姓名和研发处取自查询创建时的本地名单。分页只作用于 `targets`。即使越界成员不在当前页，也会拒绝整份响应。
 
 以下截取一次精度异常时的 `data` 字段。其余范围和名单字段见[生成定义](openapi.yaml)。
 

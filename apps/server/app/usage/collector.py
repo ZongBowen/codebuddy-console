@@ -10,7 +10,7 @@ import asyncio
 import json
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, Inexact, localcontext
 from functools import lru_cache
@@ -24,13 +24,13 @@ from app.accounts.auth import Context
 from app.accounts.lifecycle import timestamp
 from app.core.transactions import finish
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
-from app.integrations.codebuddy.details import MemberEvent
+from app.integrations.codebuddy.details import MAX_DETAIL_DAYS, MemberEvent
 from app.integrations.codebuddy.usage import SHANGHAI, TimeWindow
 from app.usage import service
-from app.usage.details import read_details
+from app.usage.details import DEFAULT_BATCH_SIZE, read_details
 from app.usage.models import UsageDayCoverage, UsageEvent, UsageQuery, UsageQueryTarget
 from app.usage.reader import UsageReader, exact_sum
-from app.usage.schemas import QueryScope
+from app.usage.schemas import MemberUsage, QueryScope, UsageReport
 
 QUANTUM = Decimal("0.00000001")
 OPTIONAL_FIELDS = {
@@ -108,17 +108,13 @@ class CollectionResult:
     drafts: dict[DayKey, CoverageDraft] = field(default_factory=dict)
     # 含实时部分和历史缺口，只统计本次窗口内的金额。
     amounts: dict[DayKey, Decimal] = field(default_factory=dict)
-    remote_started_at: datetime | None = None
-    remote_finished_at: datetime | None = None
-    remote_ranges: list[SampleRange] = field(default_factory=list)
-    coverage_ranges: dict[DayKey, SampleRange] = field(default_factory=dict)
+    samples: dict[DayKey, SampleRange] = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(frozen=True)
 class SampleRange:
     start: datetime
     end: datetime
-    keys: set[DayKey]
 
 
 def _day_window(day: date) -> TimeWindow:
@@ -250,7 +246,7 @@ def claim(ctx: Context, query_id: int) -> QueryPlan:
             segments
             and segments[-1].user_ids == user_ids
             and segments[-1].window.end_exclusive == window.start
-            and segments[-1].full_dates
+            and 0 < len(segments[-1].full_dates) < MAX_DETAIL_DAYS
             and full_dates
         ):
             prior = segments.pop()
@@ -264,7 +260,13 @@ def claim(ctx: Context, query_id: int) -> QueryPlan:
             )
         else:
             segments.append(RemoteSegment(user_ids, window, full_dates, persist_dates))
-    return QueryPlan(query.id, query.enterprise_id, actual, targets, tuple(segments))
+    # 每批单独计时并转换为待写入的行，避免同时保留多段多批的明细模型。
+    batches = tuple(
+        replace(segment, user_ids=batch)
+        for segment in segments
+        for batch in batched(segment.user_ids, DEFAULT_BATCH_SIZE, strict=False)
+    )
+    return QueryPlan(query.id, query.enterprise_id, actual, targets, batches)
 
 
 def _quantize(value: Decimal) -> Decimal:
@@ -414,10 +416,9 @@ async def collect_plan(
     clock: Callable[[], datetime],
 ) -> CollectionResult:
     result = CollectionResult(plan)
+    member_ids = {target.user_id: target.member_id for target in plan.targets}
     for segment in plan.segments:
         segment_started_at = clock()
-        if result.remote_started_at is None:
-            result.remote_started_at = segment_started_at
         try:
             details = await read_details(
                 client,
@@ -429,43 +430,30 @@ async def collect_plan(
             raise CollectionError(str(exc)) from exc
         except ValueError as exc:
             raise CollectionError("明细读取失败") from exc
-        member_ids = {target.user_id: target.member_id for target in plan.targets}
-        segment_range = SampleRange(
-            segment_started_at,
-            clock(),
-            {
-                (member_ids[uid], day.isoformat())
-                for day in (segment.full_dates or (_bounds(segment.window)[0],))
-                for uid in segment.user_ids
-            },
-        )
-        result.remote_ranges.append(segment_range)
-        result.remote_finished_at = segment_range.end
+        sample = SampleRange(segment_started_at, clock())
+        for day in segment.full_dates or (_bounds(segment.window)[0],):
+            for uid in segment.user_ids:
+                result.samples[member_ids[uid], day.isoformat()] = sample
         missing = await finish(
             asyncio.create_task(
                 asyncio.to_thread(_prepare, result, segment, details.events, client.profile.version)
             )
         )
-        for key in result.drafts:
-            if key in segment_range.keys:
-                result.coverage_ranges[key] = segment_range
         for day, users in missing.items():
-            window = _day_window(day)
-            await _zero_evidence(client, users, window, clock)
-            segment_range.end = clock()
-            result.remote_finished_at = segment_range.end
+            await _zero_evidence(client, users, _day_window(day), clock)
+            verified = SampleRange(segment_started_at, clock())
+            for uid in users:
+                result.samples[member_ids[uid], day.isoformat()] = verified
     return result
 
 
-def _insert_history(
-    db: Session, result: CollectionResult, keys: set[DayKey]
-) -> None:
+def _insert_history(db: Session, result: CollectionResult, keys: set[DayKey]) -> None:
     enterprise = result.plan.enterprise_id
     rows = []
     for key, draft in result.drafts.items():
         if key not in keys:
             continue
-        sample = result.coverage_ranges[key]
+        sample = result.samples[key]
         start = timestamp(sample.start)
         end = timestamp(sample.end)
         rows.append(
@@ -531,18 +519,20 @@ def _local_amounts(
 def _report(plan: QueryPlan, amounts: dict[int, list[Decimal]]) -> dict[str, object]:
     totals = {member_id: exact_sum(values) for member_id, values in amounts.items()}
     members = [
-        {
-            "memberId": target.member_id,
-            "userId": str(target.user_id),
-            "name": target.name,
-            "departmentId": target.department_id,
-            "departmentName": target.department_name,
-            "totalUsed": format(totals[target.member_id], ".8f"),
-        }
+        MemberUsage(
+            memberId=target.member_id,
+            userId=str(target.user_id),
+            name=target.name,
+            departmentId=target.department_id,
+            departmentName=target.department_name,
+            totalUsed=format(totals[target.member_id], ".8f"),
+        )
         for target in plan.targets
     ]
     total = exact_sum(list(totals.values()))
-    return {"totalUsed": format(total, ".8f"), "memberCount": len(members), "members": members}
+    return UsageReport(
+        totalUsed=format(total, ".8f"), memberCount=len(members), members=members
+    ).model_dump()
 
 
 def _complete(
@@ -564,9 +554,8 @@ def _complete(
             )
         )
     if used:
-        for sample in result.remote_ranges:
-            if sample.keys & used:
-                samples.extend((timestamp(sample.start), timestamp(sample.end)))
+        for sample in {result.samples[key] for key in used}:
+            samples.extend((timestamp(sample.start), timestamp(sample.end)))
         for key in used:
             amounts[key[0]].append(result.amounts[key])
         _insert_history(db, result, used)

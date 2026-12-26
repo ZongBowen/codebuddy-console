@@ -2469,6 +2469,40 @@ components:
       - departmentId
       - departmentName
       title: MemberInfo
+    MemberUsage:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        userId:
+          type: string
+          title: Userid
+        name:
+          type: string
+          title: Name
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+        totalUsed:
+          type: string
+          title: Totalused
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - userId
+      - name
+      - departmentId
+      - departmentName
+      - totalUsed
+      title: MemberUsage
     MemberVersion:
       properties:
         memberId:
@@ -2717,10 +2751,8 @@ components:
           title: Collectedend
         report:
           anyOf:
-          - additionalProperties: true
-            type: object
+          - $ref: '#/components/schemas/UsageReport'
           - type: 'null'
-          title: Report
       additionalProperties: false
       type: object
       required:
@@ -3006,3 +3038,23 @@ components:
       - data
       - meta
       title: UsageReply[QueryScope]
+    UsageReport:
+      properties:
+        memberCount:
+          type: integer
+          title: Membercount
+        totalUsed:
+          type: string
+          title: Totalused
+        members:
+          items:
+            $ref: '#/components/schemas/MemberUsage'
+          type: array
+          title: Members
+      additionalProperties: false
+      type: object
+      required:
+      - memberCount
+      - totalUsed
+      - members
+      title: UsageReport

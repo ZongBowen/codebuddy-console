@@ -2,7 +2,7 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-24"
+last_reviewed: "2026-12-25"
 source_of_truth: "system-overview.md"
 ---
 
@@ -245,18 +245,23 @@ pnpm --dir apps/web test:e2e usage.spec.ts departments.spec.ts
 在 `apps/server` 完成 `uv sync --locked` 后运行。测试使用临时 SQLite、虚构事件和模拟上游，不需要企业凭据。
 
 ```bash
-uv run --locked pytest -q \
-  tests/test_usage_collection.py tests/test_usage_migration.py \
-  tests/test_usage_queries.py tests/test_usage_details.py
+TZ=UTC PYTHONTZPATH="" uv run --locked pytest -q \
+  tests/test_usage_collection.py tests/test_usage_history.py \
+  tests/test_usage_batches.py tests/test_usage_access.py \
+  tests/test_usage_migration.py tests/test_usage_queries.py tests/test_usage_details.py
 ```
 
-[采集专项](../../apps/server/tests/test_usage_collection.py)用 E1 模拟 HTTP 验证排队、重启、P2 复核、历史复用、滚动起点、采集时刻、零值证据与精度。注入事件插入后的异常，用独立连接检查回滚。[迁移测试](../../apps/server/tests/test_usage_migration.py)核对 `0008` 旧名单升级后保持 `scope_only` 及降级恢复。前端按 [M2-01](#m2-01-时间与人员范围) 的浏览器命令检查轮询、失败提示和撤权退出。
+[采集专项](../../apps/server/tests/test_usage_collection.py)用 E1 模拟 HTTP 验证排队、重启、P2 复核、历史复用、滚动起点、采集时刻、零值证据与精度。[历史复用](../../apps/server/tests/test_usage_history.py)验证确认时刻、自然日缺口、分段采样、事件字段与报表契约。[批量与重启](../../apps/server/tests/test_usage_batches.py)用独立连接检查最后 10 人返回前及回滚后的数据库，并在子进程内模拟提交前退出。[权限测试](../../apps/server/tests/test_usage_access.py)复核 300 人整月覆盖、调处、撤权与共享 ID。[迁移测试](../../apps/server/tests/test_usage_migration.py)核对 `0008` 旧名单升级后保持 `scope_only` 及降级恢复。前端按 [M2-01](#m2-01-时间与人员范围) 的浏览器命令检查轮询、失败提示和撤权退出。
 
-[整月并发回归](../../apps/server/tests/usage_capacity.py)单独运行，每组使用独立进程。测试构造 31 天、每人每天 38 笔虚构事件。模拟首次查询上游读取期间同步目录并排入第二次相同查询，事件首批写入后由另一会话请求 `GET /me`。检查两个报表、一次采集的页数、事件数和每日覆盖数，记录从取得 SQLite 写锁至归还连接的耗时及并发响应时间。内存为测试进程峰值，主库体积不含 WAL。
+[容量回归](../../apps/server/tests/usage_capacity.py)单独运行，每组使用独立进程。测试构造 31 天和 62 天、每人每天 38 笔虚构事件。模拟首次查询上游读取期间同步目录并排入第二次相同查询，事件首批写入后由另一会话请求 `GET /me`。检查两个报表、一次采集的页数、事件数和每日覆盖数，记录从取得 SQLite 写锁至归还连接的耗时及并发响应时间。内存为测试进程峰值，主库体积不含 WAL。四组常规数据每行 5 个字段，最后一组以 350 人、62 天和 25 个字段复测，另查 SQLite 写锁超时次数。
 
 ```bash
-uv run --locked pytest -qs tests/usage_capacity.py -k 280
-uv run --locked pytest -qs tests/usage_capacity.py -k 350
+for days in 31 62; do
+  for size in 280 350; do
+    uv run --locked pytest -qs tests/usage_capacity.py -k "$size and $days" || exit 1
+  done
+done
+uv run --locked pytest -qs tests/usage_capacity.py -k full-fields
 ```
 
 ### 后端检查与构建

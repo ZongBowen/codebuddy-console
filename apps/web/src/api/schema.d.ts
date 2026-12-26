@@ -717,6 +717,21 @@ export interface components {
             /** Departmentname */
             departmentName: string | null;
         };
+        /** MemberUsage */
+        MemberUsage: {
+            /** Memberid */
+            memberId: number;
+            /** Userid */
+            userId: string;
+            /** Name */
+            name: string;
+            /** Departmentid */
+            departmentId: number | null;
+            /** Departmentname */
+            departmentName: string | null;
+            /** Totalused */
+            totalUsed: string;
+        };
         /** MemberVersion */
         MemberVersion: {
             /** Memberid */
@@ -837,10 +852,7 @@ export interface components {
             collectedStart?: string | null;
             /** Collectedend */
             collectedEnd?: string | null;
-            /** Report */
-            report?: {
-                [key: string]: unknown;
-            } | null;
+            report?: components["schemas"]["UsageReport"] | null;
         };
         /** Reply[Changes] */
         Reply_Changes_: {
@@ -997,6 +1009,15 @@ export interface components {
              * Format: uuid
              */
             requestId?: string;
+        };
+        /** UsageReport */
+        UsageReport: {
+            /** Membercount */
+            memberCount: number;
+            /** Totalused */
+            totalUsed: string;
+            /** Members */
+            members: components["schemas"]["MemberUsage"][];
         };
     };
     responses: never;

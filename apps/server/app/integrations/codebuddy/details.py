@@ -13,6 +13,7 @@ from pydantic.alias_generators import to_camel
 from .usage import SHANGHAI, ReadProfile, parse_timestamp, usage_amount
 
 MAX_PAGE_SIZE = 1000
+MAX_DETAIL_DAYS = 31
 
 
 @dataclass(frozen=True)

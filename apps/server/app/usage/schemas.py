@@ -59,6 +59,21 @@ class Target(Model):
     present: bool
 
 
+class MemberUsage(Model):
+    memberId: int
+    userId: str
+    name: str
+    departmentId: int | None
+    departmentName: str | None
+    totalUsed: str
+
+
+class UsageReport(Model):
+    memberCount: int
+    totalUsed: str
+    members: list[MemberUsage]
+
+
 class QueryScope(Model):
     id: int
     cycleId: int | None
@@ -74,4 +89,4 @@ class QueryScope(Model):
     failureReason: str | None = None
     collectedStart: str | None = None
     collectedEnd: str | None = None
-    report: dict[str, object] | None = None
+    report: UsageReport | None = None

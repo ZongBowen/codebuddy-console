@@ -9,10 +9,11 @@ from itertools import batched
 from uuid import UUID
 
 from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
-from app.integrations.codebuddy.details import MAX_PAGE_SIZE, MemberEvent
+from app.integrations.codebuddy.details import MAX_DETAIL_DAYS, MAX_PAGE_SIZE, MemberEvent
 from app.integrations.codebuddy.usage import TimeWindow
 from app.usage.reader import exact_sum
 
+DEFAULT_BATCH_SIZE = 200
 MAX_PAGES_PER_BATCH = 300
 
 
@@ -36,7 +37,7 @@ async def read_details(
     user_ids: Iterable[UUID],
     window: TimeWindow,
     *,
-    batch_size: int = 200,
+    batch_size: int = DEFAULT_BATCH_SIZE,
     page_size: int = MAX_PAGE_SIZE,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> DetailResult:
@@ -55,7 +56,7 @@ async def read_details(
 
     while start < end:
         # 首日即使只有一分钟也算一个日期。第 32 日零点归下一段。
-        boundary = datetime.combine(start.date() + timedelta(days=31), time.min, zone)
+        boundary = datetime.combine(start.date() + timedelta(days=MAX_DETAIL_DAYS), time.min, zone)
         segment = TimeWindow(start, min(boundary, end))
         for batch in batched(result.targets, batch_size, strict=False):
             seen: set[str] = set()

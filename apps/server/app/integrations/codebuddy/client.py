@@ -10,7 +10,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, SecretStr
 
-from .details import MAX_PAGE_SIZE, DetailPage, MemberEvent
+from .details import MAX_DETAIL_DAYS, MAX_PAGE_SIZE, DetailPage, MemberEvent
 from .members import PAGE_SIZE, MemberPage
 from .usage import SHANGHAI, CycleData, QueryPage, ReadProfile, TimeWindow
 
@@ -220,7 +220,7 @@ class CodeBuddyClient:
         end = window.end_exclusive.astimezone(zone)
         if start.second or end.second:
             raise ValueError("明细区间须对齐整分钟")
-        if (end - timedelta(seconds=1)).date() - start.date() >= timedelta(days=31):
+        if (end - timedelta(seconds=1)).date() - start.date() >= timedelta(days=MAX_DETAIL_DAYS):
             raise ValueError("明细单段最多覆盖 31 个日期")
 
         def check_range() -> None:

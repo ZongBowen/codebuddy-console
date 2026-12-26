@@ -14,7 +14,7 @@ from app.directory.models import Member, MemberDeparture
 from app.integrations.codebuddy.usage import SHANGHAI
 from app.usage.cycles import recorded_window
 from app.usage.models import UsageQuery, UsageQueryTarget
-from app.usage.schemas import CustomQuery, CycleQuery, QueryScope, QueryStatus, Target
+from app.usage.schemas import CustomQuery, CycleQuery, QueryScope, QueryStatus, Target, UsageReport
 from app.usage.windows import actual_window, custom_window
 
 
@@ -184,7 +184,7 @@ def reopen(ctx: Context, query_id: int, page: Paging) -> QueryScope:
         failureReason=query.failure_reason,
         collectedStart=query.collected_start,
         collectedEnd=query.collected_end,
-        report=query.report,
+        report=UsageReport.model_validate(query.report) if query.report is not None else None,
         targets=[
             Target(
                 memberId=t.member_id,

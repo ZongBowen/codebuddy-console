@@ -3,132 +3,26 @@
 import asyncio
 import json
 import sqlite3
-from collections.abc import AsyncIterator
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-import httpx
 import pytest
 from conftest import Browser, Directory
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from test_departments import MOVE, create, transfer
+from usage_support import PATH, Upstream, finished, read, row, submit
 
 from app.accounts.lifecycle import timestamp
 from app.directory.sync import DirectorySync
-from app.integrations.codebuddy.client import CodeBuddyClient
-from app.integrations.codebuddy.enterprise import BASE_URL
-from app.integrations.codebuddy.profiles import get_profile
 from app.integrations.codebuddy.usage import ReadProfile
 from app.usage import collector, executor
 from app.usage.models import UsageDayCoverage, UsageEvent, UsageQuery
 
 pytestmark = pytest.mark.anyio
-PATH = "usage/queries"
-HISTORY = {
-    "startAt": "2026-12-15T00:00+08:00",
-    "endExclusive": "2026-12-16T00:00+08:00",
-    "memberIds": [1],
-}
-
-
-def row(amount: int | float = 1, when: str = "2026-12-15 12:00:00", **extra: object) -> dict:
-    return {
-        "principalType": "user",
-        "userId": str(UUID(int=1)),
-        "creditConsumed": amount,
-        "usageTime": when,
-        **extra,
-    }
-
-
-class Upstream:
-    def __init__(self, directory: Directory) -> None:
-        self.directory = directory
-        self.items = [row()]
-        self.zero = True
-        self.calls: list[dict] = []
-        self.summaries: list[dict] = []
-        self.started = asyncio.Event()
-        self.release = asyncio.Event()
-        self.release.set()
-        self.advance = timedelta()
-        self.detail_advance: timedelta | None = None
-        self.summary_advance: timedelta | None = None
-        self.summary_fail_once = False
-
-    async def __call__(self, request: httpx.Request) -> httpx.Response:
-        if request.method == "GET":
-            return self.directory(request)
-        with closing(sqlite3.connect(self.directory.path, timeout=0)) as db:
-            db.execute("BEGIN IMMEDIATE")
-        body = json.loads(request.content)
-        is_detail = request.url.path.endswith("/usage/members/detail")
-        if is_detail:
-            self.calls.append(body)
-            self.started.set()
-            await self.release.wait()
-            items = self.items
-        else:
-            assert request.url.path.endswith("/usage/members/query")
-            self.summaries.append(body)
-            items = (
-                [{"userId": uid, "totalUsed": 0} for uid in body["userIds"]] if self.zero else []
-            )
-        advance = self.detail_advance if is_detail else self.summary_advance
-        self.directory.now += self.advance if advance is None else advance
-        if not is_detail and self.summary_fail_once:
-            self.summary_fail_once = False
-            return httpx.Response(429, headers={"Retry-After": "0"})
-        data = {
-            "pageNum": 1,
-            "pageSize": body["pageSize"],
-            "totalCount": len(items),
-            "items": items,
-        }
-        return httpx.Response(200, json={"code": 0, "data": data})
-
-
-@pytest.fixture
-async def upstream(
-    owner: Browser, remote: Directory, directory: DirectorySync, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[Upstream]:
-    api = Upstream(remote)
-    owner.confirmation_time = "00:00"
-    async with httpx.AsyncClient(base_url=BASE_URL, transport=httpx.MockTransport(api)) as http:
-        client = CodeBuddyClient(http, "demo", remote.token, profile=get_profile("e1-20261215"))
-        monkeypatch.setattr(directory, "client", client)
-        yield api
-
-
-@pytest.fixture
-async def e1(owner: Browser, upstream: Upstream) -> AsyncIterator[Upstream]:
-    async with executor.running(owner.auth):
-        yield upstream
-
-
-async def submit(browser: Browser, **changes: object) -> dict:
-    response = await browser.http.post(PATH, json=HISTORY | changes)
-    assert response.status_code == 200
-    return response.json()["data"]
-
-
-async def read(browser: Browser, qid: int) -> dict:
-    response = await browser.http.get(f"{PATH}/{qid}")
-    assert response.status_code == 200
-    return response.json()["data"]
-
-
-async def finished(browser: Browser, query: dict) -> dict:
-    async with asyncio.timeout(5):
-        while query["status"] in ("queued", "running"):
-            assert query["report"] is None
-            await asyncio.sleep(0.01)
-            query = await read(browser, query["id"])
-    return query
 
 
 def test_confirmation_time_is_on_the_following_beijing_day() -> None:

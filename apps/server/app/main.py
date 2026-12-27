@@ -22,6 +22,7 @@ from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
 from app.integrations.codebuddy.profiles import get_profile
+from app.quotas import executor as quota_executor
 from app.quotas.routes import router as quota_router
 from app.usage import executor
 from app.usage.routes import router as usage_router
@@ -58,10 +59,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
                 DirectorySync(engine, client),
                 origin,
                 integration_version=settings.integration_version,
+                quota_write_enabled=settings.quota_write_enabled,
             )
             state["auth"] = auth
             state["usage_confirmation_time"] = settings.usage_confirmation_time
-            async with executor.running(auth):
+            async with executor.running(auth), quota_executor.running(auth):
                 yield state
 
 

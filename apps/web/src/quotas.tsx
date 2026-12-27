@@ -7,7 +7,8 @@ import {
   Clock,
   RefreshCw,
 } from "lucide-react";
-import { ApiError, type Schema } from "./api/accounts";
+import { JobDetail, limit } from "./quota-results";
+import { ApiError } from "./api/accounts";
 import { departments, directory } from "./api/departments";
 import { confirm, preview, type Preview, type Receipt } from "./api/quotas";
 import { currentCycle } from "./api/usage";
@@ -22,14 +23,6 @@ const states = {
   unknown: "原限额未知",
 };
 
-function limit(
-  type: Schema["PreviewItem"]["oldLimitType"],
-  amount: number | null,
-) {
-  if (type === "unlimited") return "不限量";
-  return amount?.toLocaleString("zh-CN") ?? "未知";
-}
-
 function Review({ data, edit }: { data: Preview; edit: () => void }) {
   const action = useAction();
   // 一次预览始终使用同一个键。请求中断时只允许用户手动重试同一确认。
@@ -43,6 +36,15 @@ function Review({ data, edit }: { data: Preview; edit: () => void }) {
     );
     return () => window.clearTimeout(timer);
   }, [data.expiresAt]);
+  if (receipt)
+    return (
+      <JobDetail
+        id={receipt.operationId}
+        receipt={receipt}
+        back={edit}
+        backLabel="重新预览"
+      />
+    );
   const error = action.error;
   const retry =
     !!error &&
@@ -63,8 +65,13 @@ function Review({ data, edit }: { data: Preview; edit: () => void }) {
         "CYCLE_CHANGED",
         "PREVIEW_EXPIRED",
         "PREVIEW_CONSUMED",
+        "TARGET_RESOLVED",
+        "READ_ONLY_PREVIEW",
+        "QUOTA_WRITE_DISABLED",
+        "EXECUTION_REQUIRED",
       ].includes(error.code));
-  const disabled = !data.canConfirm || action.busy || (stale && !retry);
+  const disabled =
+    !data.writeEnabled || !data.canConfirm || action.busy || (stale && !retry);
   return (
     <section className="panel" aria-label="确认预览">
       <div className="toolbar">
@@ -128,61 +135,48 @@ function Review({ data, edit }: { data: Preview; edit: () => void }) {
       <small>
         单位为 Credits。当前用量取上游周期累计，仅供参考。表中时间为北京时间。
       </small>
-      {receipt ? (
-        <p className="info" role="status">
-          调额任务 #{receipt.operationId}
-          {receipt.status === "expired" ? (
-            " 排队超时，任务已失效，未发送调额请求。"
-          ) : (
-            <>
-              {" "}
-              已入队，最晚开始时间为 {time(receipt.queueDeadline, true)}
-              。当前版本仅保存任务，尚未发送调额请求。
-            </>
-          )}
-        </p>
-      ) : (
-        <>
-          <p role="status" className="flex items-center gap-2">
-            <Clock />
-            {!data.readyCount ? (
-              "没有需要调整的有效成员。"
-            ) : retry ? (
-              "尚未取得确认结果。重试将沿用原预览和幂等键。"
-            ) : stale ? (
-              "预览已失效，请重新预览。"
-            ) : (
-              <>
-                请在 {time(data.expiresAt, true)}{" "}
-                前确认。当前版本仅入队，暂不执行远端调额。
-              </>
-            )}
-          </p>
-          <Feedback error={error} />
-        </>
-      )}
+      <p role="status" className="flex items-center gap-2">
+        <Clock />
+        {!data.writeEnabled ? (
+          "当前预览仅供查看。调额写入开放后，请重新预览并确认。"
+        ) : !data.readyCount ? (
+          "没有需要调整的有效成员。"
+        ) : retry ? (
+          "尚未取得确认结果。重试将沿用原预览和幂等键。"
+        ) : stale ? (
+          "预览已失效，请重新预览。"
+        ) : (
+          <>
+            请在 {time(data.expiresAt, true)}{" "}
+            前确认。入队后将自动复核并向上游提交调额请求。
+          </>
+        )}
+      </p>
+      <Feedback error={error} />
       <div className="actions mt-4 justify-end">
         <button disabled={action.busy} onClick={edit}>
-          {receipt ? "再次调整" : "返回编辑"}
+          返回编辑
         </button>
-        {!receipt && (
-          <button
-            className="primary"
-            disabled={disabled}
-            onClick={() =>
-              action.run(async () => {
-                const result = await confirm({ previewId: data.id }, key);
-                setReceipt(result.data);
-              })
-            }
-          >
-            {action.busy
-              ? "正在确认…"
-              : retry
-                ? "重试确认"
-                : `确认调额（${data.readyCount} 人）`}
-          </button>
-        )}
+
+        <button
+          className="primary"
+          disabled={disabled}
+          onClick={() =>
+            action.run(async () => {
+              const result = await confirm(
+                { previewId: data.id, execute: true },
+                key,
+              );
+              setReceipt(result.data);
+            })
+          }
+        >
+          {action.busy
+            ? "正在确认…"
+            : retry
+              ? "重试确认"
+              : `确认调额（${data.readyCount} 人）`}
+        </button>
       </div>
     </section>
   );

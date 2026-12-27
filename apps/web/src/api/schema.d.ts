@@ -563,9 +563,189 @@ export interface paths {
         put?: never;
         /**
          * 确认调额并入队
-         * @description P5。只接受本人预览 ID 和唯一幂等键。同键同请求返回原任务，不延长排队时限。
+         * @description P5。首次确认本人预览须传 execute=true 授权执行。原键与预览 ID 重放可省略声明，不续期。
          */
         post: operations["confirm_quota_api_v1_quota_operations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取可见成员资料和当前限额
+         * @description P2。按当前研发处范围复核，始终排除操作人、上游操作时间和调额历史。
+         */
+        get: operations["member_quota_api_v1_members__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 检索企业调额任务
+         * @description P6。按任务、目标成员或请求 ID 筛选，默认最新在前。
+         */
+        get: operations["jobs_api_v1_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/quota-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看成员调额历史
+         * @description P6。仅返回该成员曾被占用的调额任务，逐人结果见任务详情。
+         */
+        get: operations["member_history_api_v1_members__id__quota_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quota-operations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看调额逐人结果与审计
+         * @description P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+         */
+        get: operations["quota_operation_api_v1_quota_operations__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看企业调额任务详情
+         * @description P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+         */
+        get: operations["quota_operation_api_v1_jobs__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quota-operations/{id}/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看调额发送批次
+         * @description P6。返回各批成员、发送意图、上游响应及回查进度。
+         */
+        get: operations["quota_batches_api_v1_quota_operations__id__batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 检索调额审计
+         * @description P6。仅本企业调额审计。按任务、目标成员或请求 ID 筛选。
+         */
+        get: operations["quota_audit_api_v1_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quota-operations/{id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 只读复核待核实的调额目标
+         * @description P5。仅待复核任务可再次回查，已核实成员不参与，不重发调额请求。
+         */
+        post: operations["reconcile_api_v1_quota_operations__id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quota-operations/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工结束待复核任务
+         * @description P5。确认执行已结束，记录证据、风险与原因并释放占用。后续调整需新预览。
+         */
+        post: operations["resolve_api_v1_quota_operations__id__resolve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -614,6 +794,51 @@ export interface components {
              */
             action: "archive";
         };
+        /** AuditEntry */
+        AuditEntry: {
+            /** Id */
+            id: number;
+            /** Actorid */
+            actorId: number | null;
+            /** Actorrole */
+            actorRole: string;
+            /** Action */
+            action: string;
+            /** Previewid */
+            previewId: number;
+            /** Operationid */
+            operationId: number | null;
+            /** Requestid */
+            requestId: string;
+            /** Recordedat */
+            recordedAt: string;
+            /** Cyclerequestid */
+            cycleRequestId: string | null;
+            /** Cycleobservedat */
+            cycleObservedAt: string | null;
+            evidence: components["schemas"]["Evidence"] | null;
+        };
+        /** BatchInfo */
+        BatchInfo: {
+            /** Id */
+            id: number;
+            /** Memberids */
+            memberIds: number[];
+            /** Intentat */
+            intentAt: string;
+            /** Finishedat */
+            finishedAt: string | null;
+            /** Upstreamid */
+            upstreamId: string | null;
+            /** Affectedcount */
+            affectedCount: number | null;
+            /** Error */
+            error: string | null;
+            /** Nextcheckat */
+            nextCheckAt: string | null;
+            /** Attempts */
+            attempts: number;
+        };
         /** ChangePassword */
         ChangePassword: {
             /** Currentpassword */
@@ -646,6 +871,32 @@ export interface components {
         ConfirmQuota: {
             /** Previewid */
             previewId: number;
+            /**
+             * Execute
+             * @description 首次入队须明确传 true 同意向上游执行调额。原键重放可省略。
+             * @default false
+             */
+            execute: boolean;
+        };
+        /** CurrentQuota */
+        CurrentQuota: {
+            /** Memberid */
+            memberId: number;
+            /** Name */
+            name: string;
+            /** Userid */
+            userId: string;
+            /** Departmentname */
+            departmentName: string | null;
+            /**
+             * Limitkind
+             * @enum {string}
+             */
+            limitKind: "limited" | "unlimited" | "unknown" | "departed";
+            /** Currentlimit */
+            currentLimit: number | null;
+            /** Observedat */
+            observedAt: string | null;
         };
         /** CustomQuery */
         CustomQuery: {
@@ -772,6 +1023,18 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** Evidence */
+        Evidence: {
+            /** Batchid */
+            batchId?: number | null;
+            /** Message */
+            message?: string | null;
+            /** Upstreamids */
+            upstreamIds?: string[];
+            /** Observations */
+            observations?: components["schemas"]["Observation"][];
+            resolution?: components["schemas"]["Resolution"] | null;
+        };
         /** Failure */
         Failure: {
             error: components["schemas"]["Problem"];
@@ -852,10 +1115,32 @@ export interface components {
              */
             requestId?: string;
         };
+        /** ListReply[AuditEntry] */
+        ListReply_AuditEntry_: {
+            /** Data */
+            data: components["schemas"]["AuditEntry"][];
+            meta: components["schemas"]["ListMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
         /** ListReply[MemberInfo] */
         ListReply_MemberInfo_: {
             /** Data */
             data: components["schemas"]["MemberInfo"][];
+            meta: components["schemas"]["ListMeta"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** ListReply[QuotaJob] */
+        ListReply_QuotaJob_: {
+            /** Data */
+            data: components["schemas"]["QuotaJob"][];
             meta: components["schemas"]["ListMeta"];
             /**
              * Requestid
@@ -948,6 +1233,31 @@ export interface components {
         Notice: {
             /** Message */
             message: string;
+        };
+        /** Observation */
+        Observation: {
+            /** Memberid */
+            memberId: number;
+            /**
+             * Limittype
+             * @enum {string}
+             */
+            limitType: "limited" | "unlimited" | "unknown";
+            /** Limit */
+            limit: number | null;
+            /** Observedat */
+            observedAt: string;
+            /** Operator */
+            operator: string | null;
+            /** Operatorid */
+            operatorId: string | null;
+            /** Operatedat */
+            operatedAt: string | null;
+            /**
+             * Difference
+             * @enum {string}
+             */
+            difference: "target" | "original" | "other" | "invalid" | "missing" | "unknown" | "error";
         };
         /** Preview */
         Preview: {
@@ -1081,6 +1391,80 @@ export interface components {
             collectedEnd?: string | null;
             report?: components["schemas"]["UsageReport"] | null;
         };
+        /** QuotaDetail */
+        QuotaDetail: {
+            /** Operationid */
+            operationId: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "expired" | "running" | "verifying" | "needs_review" | "succeeded" | "partial" | "failed";
+            /** Confirmedat */
+            confirmedAt: string;
+            /** Queuedeadline */
+            queueDeadline: string;
+            /** Actorid */
+            actorId: number;
+            /** Actorname */
+            actorName: string;
+            /** Previewid */
+            previewId: number;
+            /** Reason */
+            reason: string;
+            /** Startedat */
+            startedAt: string | null;
+            /**
+             * Limittype
+             * @enum {string}
+             */
+            limitType: "limited" | "unlimited";
+            /** Newlimit */
+            newLimit: number | null;
+            /** Cycletype */
+            cycleType: string;
+            /** Startat */
+            startAt: string;
+            /** Endexclusive */
+            endExclusive: string;
+            /** Items */
+            items: components["schemas"]["QuotaResult"][];
+            /** Batches */
+            batches: components["schemas"]["BatchInfo"][];
+            /** Audit */
+            audit: components["schemas"]["AuditEntry"][];
+        };
+        /** QuotaJob */
+        QuotaJob: {
+            /** Operationid */
+            operationId: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "expired" | "running" | "verifying" | "needs_review" | "succeeded" | "partial" | "failed";
+            /** Confirmedat */
+            confirmedAt: string;
+            /** Queuedeadline */
+            queueDeadline: string;
+            /** Actorid */
+            actorId: number;
+            /** Actorname */
+            actorName: string;
+            /** Previewid */
+            previewId: number;
+            /** Reason */
+            reason: string;
+            /** Startedat */
+            startedAt: string | null;
+            /**
+             * Limittype
+             * @enum {string}
+             */
+            limitType: "limited" | "unlimited";
+            /** Newlimit */
+            newLimit: number | null;
+        };
         /** QuotaPreviewInfo */
         QuotaPreviewInfo: {
             /** Id */
@@ -1116,6 +1500,8 @@ export interface components {
             operationId: number | null;
             /** Canconfirm */
             canConfirm: boolean;
+            /** Writeenabled */
+            writeEnabled: boolean;
         };
         /** QuotaReceipt */
         QuotaReceipt: {
@@ -1130,6 +1516,31 @@ export interface components {
             confirmedAt: string;
             /** Queuedeadline */
             queueDeadline: string;
+        };
+        /** QuotaResult */
+        QuotaResult: {
+            /** Memberid */
+            memberId: number;
+            /** Name */
+            name: string;
+            /** Userid */
+            userId: string;
+            /**
+             * Oldlimittype
+             * @enum {string}
+             */
+            oldLimitType: "limited" | "unlimited" | "unknown";
+            /** Oldlimit */
+            oldLimit: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unchanged" | "invalid" | "unknown" | "queued" | "not_sent" | "conflict" | "verifying" | "verified" | "needs_review" | "resolved";
+            /** Note */
+            note: string | null;
+            /** Releasedat */
+            releasedAt: string | null;
         };
         /** RankedMember */
         RankedMember: {
@@ -1153,6 +1564,19 @@ export interface components {
         /** Reply[Changes] */
         Reply_Changes_: {
             data: components["schemas"]["Changes"];
+            /** Meta */
+            meta?: {
+                [key: string]: number;
+            };
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** Reply[CurrentQuota] */
+        Reply_CurrentQuota_: {
+            data: components["schemas"]["CurrentQuota"];
             /** Meta */
             meta?: {
                 [key: string]: number;
@@ -1228,6 +1652,19 @@ export interface components {
              */
             requestId?: string;
         };
+        /** Reply[QuotaDetail] */
+        Reply_QuotaDetail_: {
+            data: components["schemas"]["QuotaDetail"];
+            /** Meta */
+            meta?: {
+                [key: string]: number;
+            };
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
         /** Reply[QuotaPreviewInfo] */
         Reply_QuotaPreviewInfo_: {
             data: components["schemas"]["QuotaPreviewInfo"];
@@ -1266,6 +1703,31 @@ export interface components {
              * Format: uuid
              */
             requestId?: string;
+        };
+        /** Reply[list[BatchInfo]] */
+        Reply_list_BatchInfo__: {
+            /** Data */
+            data: components["schemas"]["BatchInfo"][];
+            /** Meta */
+            meta?: {
+                [key: string]: number;
+            };
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** Resolution */
+        Resolution: {
+            /** Executionstopped */
+            executionStopped: boolean;
+            /** Evidence */
+            evidence: string;
+            /** Risk */
+            risk: string;
+            /** Reason */
+            reason: string;
         };
         /** SessionInfo */
         SessionInfo: {
@@ -3905,6 +4367,816 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Reply_QuotaReceipt_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    member_quota_api_v1_members__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_CurrentQuota_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    jobs_api_v1_jobs_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: "newest" | "oldest";
+                operationId?: number | null;
+                memberId?: number | null;
+                requestId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReply_QuotaJob_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    member_history_api_v1_members__id__quota_history_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: "newest" | "oldest";
+                operationId?: number | null;
+                memberId?: number | null;
+                requestId?: string | null;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReply_QuotaJob_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    quota_operation_api_v1_quota_operations__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_QuotaDetail_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    quota_operation_api_v1_jobs__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_QuotaDetail_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    quota_batches_api_v1_quota_operations__id__batches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_list_BatchInfo__"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    quota_audit_api_v1_audit_logs_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: "newest" | "oldest";
+                operationId?: number | null;
+                memberId?: number | null;
+                requestId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReply_AuditEntry_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    reconcile_api_v1_quota_operations__id__reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_QuotaDetail_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    resolve_api_v1_quota_operations__id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_QuotaDetail_"];
                 };
             };
             /** @description Unauthorized */

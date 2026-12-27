@@ -28,6 +28,7 @@ from app.integrations.codebuddy.client import CodeBuddyClient
 from app.integrations.codebuddy.profiles import get_profile
 from app.integrations.codebuddy.usage import SHANGHAI, ReadProfile
 from app.main import create_app
+from app.quotas import executor as quota_executor
 from app.usage import executor
 
 
@@ -77,7 +78,7 @@ class DashboardDirectory:
     def __init__(self) -> None:
         self.today = datetime.now(SHANGHAI).replace(hour=0, minute=0, second=0, microsecond=0)
         self.first = self.today - timedelta(days=1)
-        self.limit = 10
+        self.limits: dict[str, int | None] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -101,8 +102,30 @@ class DashboardDirectory:
             body = json.loads(request.content)
             users = body["userIds"]
             if path.endswith("/limit-query"):
-                rows = [{"userId": uid, "cycleLimit": self.limit} for uid in users]
-                self.limit = 20
+                rows = [
+                    {
+                        "userId": uid,
+                        "cycleLimit": self.limits.get(uid, 10),
+                        "operator": "上游示例操作人",
+                    }
+                    for uid in users
+                ]
+            elif path.endswith("/usage/members/quota/update"):
+                # 调额专用样例首批只更新乙处同事，保留甲处主管的占用供复核。
+                affected = 0
+                for uid in users:
+                    if len(users) > 1 and UUID(uid).int == 1:
+                        continue
+                    self.limits[uid] = body.get("newLimit")
+                    affected += 1
+                return httpx.Response(
+                    200,
+                    json={
+                        "code": 0,
+                        "data": {"affectedCount": affected},
+                        "requestId": "mock-write",
+                    },
+                )
             elif path.endswith("/usage/members/query"):
                 rows = [{"userId": uid, "totalUsed": 12.5} for uid in users]
             else:
@@ -145,7 +168,7 @@ def serve(data_dir: Path, listener: socket.socket) -> None:
                     http, "demo", SecretStr(secrets.token_hex()), profile=profile
                 )
                 directory = DirectorySync(engine, client)
-                auth = Authentication(directory, origin)
+                auth = Authentication(directory, origin, quota_write_enabled=dashboard)
                 uid = UUID(int=1)
                 email = "owner@example.com"
                 await bootstrap(directory, uid, email=email)
@@ -154,7 +177,7 @@ def serve(data_dir: Path, listener: socket.socket) -> None:
                 await guest.consume("activation", link.split("=")[1], os.environ["E2E_PASSWORD"])
                 print(f"测试服务地址 {origin}", file=sys.stderr, flush=True)
                 if dashboard:
-                    async with executor.running(auth):
+                    async with executor.running(auth), quota_executor.running(auth):
                         yield {"auth": auth, "usage_confirmation_time": "00:00"}
                 else:
                     yield {"auth": auth}

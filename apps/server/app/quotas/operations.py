@@ -20,7 +20,7 @@ QUEUE_TTL = timedelta(minutes=10)
 
 
 def expire_queued(db: Session, enterprise: str, now: datetime, request_id: str) -> None:
-    """条件更新只结束超过截止时间且从未开始的任务，释放和审计随事务提交。"""
+    """超时或只有旧版入队确认的任务失效，释放与审计随事务提交。"""
     at = timestamp(now)
     expired = db.execute(
         update(QuotaOperation)
@@ -28,12 +28,21 @@ def expire_queued(db: Session, enterprise: str, now: datetime, request_id: str) 
             QuotaOperation.enterprise_id == enterprise,
             QuotaOperation.status == "queued",
             QuotaOperation.started_at.is_(None),
-            QuotaOperation.queue_deadline < at,
+            (QuotaOperation.queue_deadline < at)
+            | QuotaOperation.execution_confirmed.is_(False)
+            | select(QuotaPreview.id)
+            .where(
+                QuotaPreview.enterprise_id == enterprise,
+                QuotaPreview.id == QuotaOperation.preview_id,
+                QuotaPreview.write_enabled.is_(False),
+            )
+            .exists(),
         )
         .values(status="expired")
-        .returning(QuotaOperation.id, QuotaOperation.preview_id)
+        .returning(QuotaOperation.id, QuotaOperation.preview_id, QuotaOperation.execution_confirmed)
     ).all()
-    for operation_id, preview_id in expired:
+    for operation_id, preview_id, confirmed in expired:
+        legacy = not confirmed or not db.get_one(QuotaPreview, preview_id).write_enabled
         db.execute(
             update(QuotaOperationItem)
             .where(
@@ -41,13 +50,17 @@ def expire_queued(db: Session, enterprise: str, now: datetime, request_id: str) 
                 QuotaOperationItem.operation_id == operation_id,
                 QuotaOperationItem.released_at.is_(None),
             )
-            .values(status="not_sent", released_at=at)
+            .values(
+                status="not_sent",
+                released_at=at,
+                note="缺少执行授权，请重新预览并确认" if legacy else "排队超时",
+            )
         )
         db.add(
             QuotaAudit(
                 enterprise_id=enterprise,
                 actor_role="system",
-                action="expired",
+                action="reconfirm_required" if legacy else "expired",
                 preview_id=preview_id,
                 operation_id=operation_id,
                 request_id=request_id,
@@ -56,7 +69,7 @@ def expire_queued(db: Session, enterprise: str, now: datetime, request_id: str) 
         )
 
 
-def _same_cycle(cycle: QuotaCycle, current: CycleObservation) -> bool:
+def same_cycle(cycle: QuotaCycle, current: CycleObservation) -> bool:
     window = current.window
     return (
         window is not None
@@ -136,7 +149,8 @@ async def confirm(
     access: Access, body: ConfirmQuota, key: str, request_id: UUID
 ) -> Reply[QuotaReceipt]:
     key_digest = digest(key)
-    request_digest = digest(body.model_dump_json())
+    # 执行声明只允许首次创建任务，重放沿用旧版仅含预览 ID 的摘要。
+    request_digest = digest(body.model_dump_json(exclude={"execute"}))
     auth = access.auth
     directory = auth.directory
 
@@ -151,7 +165,13 @@ async def confirm(
             operation = _replay(ctx, preview, key_digest, request_digest)
             if operation is not None:
                 return _receipt(operation, request_id)
-            if isinstance(current, CycleObservation) and not _same_cycle(cycle, current):
+            if not auth.quota_write_enabled:
+                raise Denied(409, "QUOTA_WRITE_DISABLED", "调额写入尚未开放，当前仅可预览")
+            if not body.execute:
+                raise Denied(
+                    409, "EXECUTION_REQUIRED", "未确认向上游执行调额，请刷新页面后重新预览并确认"
+                )
+            if isinstance(current, CycleObservation) and not same_cycle(cycle, current):
                 # 防止原周期恢复或较早发出的复核晚到后重新启用预览。
                 if preview.cycle_changed_at is None:
                     preview.cycle_changed_at = timestamp(current.observed_at)
@@ -169,6 +189,7 @@ async def confirm(
             preview_id=preview.id,
             key_digest=key_digest,
             request_digest=request_digest,
+            execution_confirmed=body.execute,
             status="queued",
             confirmed_at=timestamp(ctx.now),
             queue_deadline=timestamp(ctx.now + QUEUE_TTL),

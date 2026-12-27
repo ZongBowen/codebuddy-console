@@ -41,6 +41,7 @@ class BatchRead:
     request_ids: tuple[str | None, ...]
     error: str | None = None
     stop_batches: bool = False
+    retry_delay: float | None = None
 
     @property
     def failed_page(self) -> int | None:
@@ -110,6 +111,7 @@ class UsageReader:
         end_inclusive: bool,
         batch_size: int = 500,
         page_size: int = 500,
+        retry_limits: bool = True,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         if batch_size < 1 or not 1 <= page_size <= 500:
@@ -123,6 +125,7 @@ class UsageReader:
             min(batch_size, page_size) if client.profile.batch_per_page else batch_size
         )
         self._page_size = page_size
+        self._retry_limits = retry_limits
         self._end_inclusive = end_inclusive
 
     async def cycle(self) -> CycleObservation:
@@ -192,6 +195,7 @@ class UsageReader:
                     self._page_size,
                     window=window,
                     end_inclusive=self._end_inclusive,
+                    retry_limits=self._retry_limits,
                     before_request=before_request,
                 )
                 self._merge(report, targets, page, number, total, request_id)
@@ -203,7 +207,13 @@ class UsageReader:
                         report.items.pop(uid, None)
                 requests.append(exc.request_id)
                 return BatchRead(
-                    batch, started, self._clock(), tuple(requests), str(exc), exc.stop_batches
+                    batch,
+                    started,
+                    self._clock(),
+                    tuple(requests),
+                    str(exc),
+                    exc.stop_batches,
+                    exc.retry_delay,
                 )
             requests.append(request_id)
             total = page.total_count

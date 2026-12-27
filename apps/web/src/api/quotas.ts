@@ -12,3 +12,22 @@ export const confirm = (body: Schema["ConfirmQuota"], key: string) =>
     headers: { "Idempotency-Key": key },
     status: 202,
   });
+
+export type Job = Schema["QuotaJob"];
+export type Detail = Schema["QuotaDetail"];
+
+export const currentQuota = (id: number) =>
+  request<Schema["CurrentQuota"]>(`members/${id}`);
+export const jobs = (filters: URLSearchParams, memberId?: number) =>
+  request<Job[]>(
+    (memberId ? `members/${memberId}/quota-history` : "jobs") +
+      "?" +
+      filters.toString(),
+  );
+export const detail = (id: number) => request<Detail>(`quota-operations/${id}`);
+export const review = (id: number, resolution?: Schema["Resolution"]) =>
+  request<Detail>(
+    `quota-operations/${id}/${resolution ? "resolve" : "reconcile"}`,
+    "POST",
+    resolution,
+  );

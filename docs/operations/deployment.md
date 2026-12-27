@@ -2,7 +2,7 @@
 title: 部署与发布
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-27"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -55,6 +55,8 @@ source_of_truth: "../architecture/system-overview.md"
 ## 发布
 
 准备新版本与依赖。暂停新任务和写入，等待检查点落库，通过 systemd 停止服务。执行 Alembic 迁移，再切换版本并启动服务。服务单元变更时先执行 `systemctl daemon-reload`。检查约束、索引、登录、同步、用量和任务恢复，验证通过后开放业务写入。SQLite 重建表时采用 [Alembic 批量迁移](https://alembic.sqlalchemy.org/en/latest/batch.html)。
+
+升级调额功能时保持[调额写入开关](configuration.md#部署输入)关闭。迁移至 [`0014`](../data/schema.md#m3-02-调额执行与复核) 后首次启动，核对缺少执行声明的旧排队任务已失效、未发送、占用已释放，审计有 `reconfirm_required`。已登记发送意图的成员仍只读回查。旧标签页即使能生成新预览，也不能首次确认，须刷新以加载已说明远端执行的新页面。真实企业开放写入须另有明确授权，完成发布检查后再启用开关、重启并重新预览与确认。模拟测试不构成企业写入授权。
 
 若迁移或验证失败，保持停写，保留现场，核对实际迁移版本、数据库完整性和应用兼容性，修复并复验后再开放。禁止直接清空或降级生产库。首版没有内置[备份与恢复](backup-restore.md)。成功后记录[发布版本](../product/scope.md#版本记录)和[A18、A20](../quality/acceptance.md#r6)证据。
 

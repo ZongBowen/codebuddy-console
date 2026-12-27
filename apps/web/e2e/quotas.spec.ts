@@ -4,6 +4,7 @@ import { button, login } from "./helpers";
 test("A11–A12 逐人预览、同值跳过、丢失确认响应后原键重试及按处选人冲突", async ({
   page,
 }) => {
+  test.setTimeout(60000);
   await page.goto(process.env.QUOTA_URL! + "/login");
   await login(page, "owner@example.com", process.env.E2E_PASSWORD!);
   await button(page, "额度调整").click();
@@ -27,7 +28,7 @@ test("A11–A12 逐人预览、同值跳过、丢失确认响应后原键重试�
   ).toBeVisible();
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect(table).toContainText("12.50");
-  await expect(table).toContainText("+480");
+  await expect(table).toContainText("+490");
 
   const keys: string[] = [];
   const bodies: unknown[] = [];
@@ -41,12 +42,42 @@ test("A11–A12 逐人预览、同值跳过、丢失确认响应后原键重试�
     if (keys.length === 1) await route.abort("failed");
     else await route.fulfill({ response: upstream });
   });
+  await expect(page.getByRole("status")).toContainText("向上游提交调额请求");
   await button(page, "确认调额（2 人）").click();
   await expect(page.getByRole("alert")).toContainText("请检查网络后重试");
+  // CR-008 重放成功后，首次详情查询失败也须保留已经取得的回执。
+  await page.route(
+    "**/quota-operations/1",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: {
+          requestId: "detail-down",
+          error: {
+            code: "UNAVAILABLE",
+            message: "暂时无法读取任务",
+            retryable: true,
+          },
+        },
+      }),
+    { times: 1 },
+  );
   await button(page, "重试确认").click();
-  await expect(page.getByRole("status")).toContainText("调额任务 #1 已入队");
+  const receipt = page.getByRole("region", { name: "确认回执" });
+  await expect(receipt).toContainText("调额任务 #1 已受理");
+  await expect(receipt).toContainText(/确认入队 .+排队截止 .+/);
+  await expect(receipt).toContainText("任务结果查询失败");
+  await button(page, "刷新任务").click();
+  await expect(page.getByRole("status")).toContainText("调额任务 #1");
+  await expect(page.getByText("影响人数不符")).toBeVisible();
+  await expect(page.getByRole("table", { name: "逐人调额结果" })).toContainText(
+    "目标已核实",
+  );
   expect(keys).toEqual([keys[0], keys[0]]);
-  expect(bodies).toEqual([{ previewId: 2 }, { previewId: 2 }]);
+  expect(bodies).toEqual([
+    { previewId: 2, execute: true },
+    { previewId: 2, execute: true },
+  ]);
   await page.unroute("**/quota-operations");
 
   await button(page, "研发处").click();
@@ -74,6 +105,41 @@ test("A11–A12 逐人预览、同值跳过、丢失确认响应后原键重试�
   await button(page, "确认调额（1 人）").click();
   await expect(page.getByRole("alert")).toContainText("本次未入队");
   await expect(table).toContainText("已占用");
+
+  await button(page, "任务与审计").click();
+  await page.getByLabel("请求 ID").fill("mock-write");
+  await button(page, "查询").click();
+  await button(page, "任务 #1").click();
+  await expect(page.getByRole("status")).toContainText("待复核", {
+    timeout: 15000,
+  });
+  await expect(page.getByText(/仍为原值/).first()).toBeVisible();
+  await button(page, "重新核实").click();
+  await expect(page.getByText(/已回查 4 次/)).toBeVisible();
+  await button(page, "人工结束").click();
+  await page.getByLabel("核实证据").fill("第三方记录");
+  await page.getByLabel("遗留风险").fill("可能延迟");
+  await page.getByLabel("结束原因").fill("停止等待");
+  await page.getByRole("checkbox").check();
+  await button(page, "确认结束并释放占用").click();
+  await expect(page.getByRole("status")).toContainText("部分目标已核实");
+  await page.locator("summary").click();
+  await expect(page.getByText(/核实证据 · 第三方记录/)).toBeVisible();
+  await button(page, "成员目录").click();
+  const search = page.getByLabel("姓名或 UUID");
+  await search.fill("乙处");
+  await button(page, "搜索").click();
+  await expect(page.getByText("共 1 人", { exact: true })).toBeVisible();
+  await button(page, "乙处同事").click();
+  await expect(page.getByText("当前限额 · 500 Credits")).toBeVisible();
+  await expect(page.getByText("成员调额历史")).toBeVisible();
+  await button(page, "任务 #1").click();
+  await expect(page.getByRole("status")).toContainText("部分目标已核实");
+  // CR-009 返回后表单与实际筛选一致。
+  await button(page, "返回成员目录").click();
+  await expect(search).toHaveValue("乙处");
+  await expect(page.getByText("共 1 人", { exact: true })).toBeVisible();
+  await expect(button(page, "甲处主管")).toHaveCount(0);
 });
 
 for (const delayed of [false, true]) {
@@ -179,4 +245,27 @@ test("CR-001、CR-006 周期或研发处名单变更后必须重新预览", asyn
     await expect(confirm).toBeDisabled();
     await button(page, "返回编辑").click();
   }
+});
+
+test("CR-001 只读预览不能确认写入", async ({ page }) => {
+  await page.goto(process.env.QUOTA_URL! + "/login");
+  await login(page, "owner@example.com", process.env.E2E_PASSWORD!);
+  await page.route("**/quota-previews", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: Record<string, unknown> };
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        data: { ...body.data, canConfirm: false, writeEnabled: false },
+      },
+    });
+  });
+  await button(page, "额度调整").click();
+  await page.getByRole("checkbox").last().check();
+  await page.getByLabel("每人目标限额").fill("123");
+  await page.getByLabel("调整原因").fill("只读检查");
+  await button(page, "生成预览").click();
+  await expect(page.getByRole("status")).toContainText("当前预览仅供查看");
+  await expect(button(page, "确认调额（1 人）")).toBeDisabled();
 });

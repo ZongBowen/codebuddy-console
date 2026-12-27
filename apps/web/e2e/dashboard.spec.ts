@@ -106,7 +106,20 @@ test("A16–A17 四人对账、按组下钻、刷新失败、限额重读与调�
   await expect(detail).toContainText("125.00%");
   await expect(detail).toContainText("-2.50 Credits");
   await expect(detail).toContainText("限额观测时间");
+  // 另一个标签页完成调额。原查询保留用量，详情只刷新限额。
+  const adjust = await page.context().newPage();
+  await adjust.goto(url);
+  await button(adjust, "额度调整").click();
+  await adjust.getByLabel("搜索成员").fill("甲处主管");
+  await adjust.getByRole("checkbox").check();
+  await adjust.getByLabel("每人目标限额").fill("20");
+  await adjust.getByLabel("调整原因").fill("看板联测");
+  await button(adjust, "生成预览").click();
+  await button(adjust, "确认调额（1 人）").click();
+  await expect(adjust.getByRole("status")).toContainText("全部目标已核实");
+  await adjust.close();
   await button(page, "重读当前限额").click();
+  await expect(detail).toContainText("12.50 Credits");
   await expect(detail).toContainText("62.50%");
   await expect(detail).toContainText("7.50 Credits");
   await page.keyboard.press("Escape");
@@ -166,6 +179,24 @@ test("A16–A17 四人对账、按组下钻、刷新失败、限额重读与调�
   await expect(button(page, "重新查询")).toBeEnabled();
   await expect(previous).toContainText("原采集时间");
 
+  await expect(button(reader, "任务与审计")).toHaveCount(0);
+  await button(reader, "甲处主管").click();
+  await expect(reader.getByText("当前限额 · 20 Credits")).toBeVisible();
+  await expect(reader.getByText(/调额|看板联测|上游示例操作人/)).toHaveCount(0);
+  for (const path of [
+    "members/1/quota-history",
+    "jobs",
+    "jobs/1",
+    "audit-logs",
+    "quota-operations/1",
+    "quota-operations/1/batches",
+  ]) {
+    expect(
+      (
+        await reader.request.get(process.env.DASHBOARD_URL! + "/api/v1/" + path)
+      ).status(),
+    ).toBe(403);
+  }
   await start(reader);
   await checkGroup(reader);
   await expect(

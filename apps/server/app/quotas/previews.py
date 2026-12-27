@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.accounts.auth import Access, Authentication, Context, Denied
 from app.accounts.lifecycle import digest, timestamp
@@ -14,7 +15,13 @@ from app.departments.models import Assignment, Department
 from app.directory.models import Member
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.usage import MemberLimit
-from app.quotas.models import QuotaAudit, QuotaOperation, QuotaPreview, QuotaPreviewItem
+from app.quotas.models import (
+    QuotaAudit,
+    QuotaOperation,
+    QuotaOperationItem,
+    QuotaPreview,
+    QuotaPreviewItem,
+)
 from app.quotas.schemas import NewPreview, PreviewItem, QuotaPreviewInfo
 from app.usage import cycles
 from app.usage.models import QuotaCycle
@@ -35,10 +42,20 @@ class Candidate:
 def roster(
     ctx: Context, department_id: int | None, member_ids: list[int] | None, *, recheck: bool = False
 ) -> list[Candidate]:
-    enterprise = ctx.actor.enterprise_id
+    return candidates(ctx.db, ctx.actor.enterprise_id, department_id, member_ids, recheck=recheck)
+
+
+def candidates(
+    db: Session,
+    enterprise: str,
+    department_id: int | None,
+    member_ids: list[int] | None,
+    *,
+    recheck: bool,
+) -> list[Candidate]:
     stmt = current_members(enterprise)
     if department_id is not None:
-        if not ctx.db.scalar(
+        if not db.scalar(
             select(Department.id).where(
                 Department.enterprise_id == enterprise,
                 Department.id == department_id,
@@ -53,7 +70,7 @@ def roster(
         stmt = stmt.where(Member.id.in_(member_ids or []))
     rows = [
         Candidate(m.id, UUID(m.user_id), m.version, m.user_name, m.present and m.enabled)
-        for m, _, _ in ctx.db.execute(stmt.order_by(Member.id))
+        for m, _, _ in db.execute(stmt.order_by(Member.id))
     ]
     if member_ids is not None and len(rows) != len(member_ids):
         if recheck:
@@ -112,10 +129,34 @@ def check_valid(
         raise Denied(409, "CONFIG_CHANGED", "接入配置已变化，请重新预览")
 
 
+def check_resolutions(ctx: Context, preview: QuotaPreview, targets: list[int]) -> None:
+    # 用审计顺序而非墙上时钟区分同一微秒内的取数和处置。只影响人工释放的目标。
+    if ctx.db.scalar(
+        select(QuotaAudit.id)
+        .join(
+            QuotaOperationItem,
+            (QuotaOperationItem.enterprise_id == QuotaAudit.enterprise_id)
+            & (QuotaOperationItem.operation_id == QuotaAudit.operation_id),
+        )
+        .where(
+            QuotaAudit.enterprise_id == preview.enterprise_id,
+            QuotaAudit.id > preview.audit_cursor,
+            QuotaAudit.action == "resolve",
+            QuotaOperationItem.member_id.in_(targets),
+            QuotaOperationItem.status == "resolved",
+        )
+        .limit(1)
+    ):
+        raise Denied(409, "TARGET_RESOLVED", "目标成员已有人工处置，请重新预览")
+
+
 def check_targets(ctx: Context, preview: QuotaPreview, rows: list[QuotaPreviewItem]) -> list[int]:
     targets = {row.member_id: row for row in rows if row.status == "ready"}
     if not targets:
         raise Denied(409, "NO_TARGETS", "没有需要调整的有效成员")
+    if not preview.write_enabled:
+        raise Denied(409, "READ_ONLY_PREVIEW", "该预览仅供查看，请在开放写入后重新预览")
+    check_resolutions(ctx, preview, list(targets))
     if preview.department_id is not None:
         current = roster(ctx, preview.department_id, None, recheck=True)
         if roster_version(current) != preview.roster_version:
@@ -166,7 +207,7 @@ def describe(
             QuotaOperation.preview_id == preview.id,
         )
     )
-    can_confirm = ready > 0 and operation_id is None
+    can_confirm = auth.quota_write_enabled and ready > 0 and operation_id is None
     if can_confirm:
         try:
             check_valid(ctx, auth, preview, cycle)
@@ -191,6 +232,7 @@ def describe(
             readyCount=ready,
             operationId=operation_id,
             canConfirm=can_confirm,
+            writeEnabled=auth.quota_write_enabled and preview.write_enabled,
         )
     )
 
@@ -198,7 +240,18 @@ def describe(
 async def create(access: Access, body: NewPreview) -> Reply[QuotaPreviewInfo]:
     auth = access.auth
     directory = auth.directory
-    selected = await access.run("P5", lambda ctx: roster(ctx, body.departmentId, body.memberIds))
+
+    def begin(ctx: Context) -> tuple[list[Candidate], int]:
+        selected = roster(ctx, body.departmentId, body.memberIds)
+        cursor = ctx.db.scalar(
+            select(func.max(QuotaAudit.id)).where(
+                QuotaAudit.enterprise_id == ctx.actor.enterprise_id
+            )
+        )
+        return selected, cursor or 0
+
+    selected, cursor = await access.run("P5", begin)
+    write_enabled = auth.quota_write_enabled
     reader = UsageReader(directory.client, end_inclusive=True, clock=directory.clock)
     profile = directory.client.profile.version
     integration_version = auth.integration_version
@@ -246,6 +299,8 @@ async def create(access: Access, body: NewPreview) -> Reply[QuotaPreviewInfo]:
             run_id=ctx.run.id,
             cycle_id=record.id,
             integration_version=integration_version,
+            write_enabled=write_enabled and auth.quota_write_enabled,
+            audit_cursor=cursor,
             limit_type=target.kind,
             new_limit=target.value,
             reason=body.reason,
@@ -260,6 +315,7 @@ async def create(access: Access, body: NewPreview) -> Reply[QuotaPreviewInfo]:
             },
         )
         check_valid(ctx, auth, preview, record)
+        ready = []
         ctx.db.add(preview)
         ctx.db.flush()
         for m in selected:
@@ -273,6 +329,7 @@ async def create(access: Access, body: NewPreview) -> Reply[QuotaPreviewInfo]:
                 status = "unchanged"
             else:
                 status = "ready"
+                ready.append(m.id)
             ctx.db.add(
                 QuotaPreviewItem(
                     enterprise_id=preview.enterprise_id,
@@ -288,6 +345,8 @@ async def create(access: Access, body: NewPreview) -> Reply[QuotaPreviewInfo]:
                     observed_at=observed.get(m.uid),
                 )
             )
+        if preview.write_enabled and ready:
+            check_resolutions(ctx, preview, ready)
         ctx.db.add(
             QuotaAudit(
                 enterprise_id=preview.enterprise_id,

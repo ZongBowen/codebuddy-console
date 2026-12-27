@@ -137,6 +137,13 @@ async def test_startup_passes_configured_usage_profile(
         assert captured["config"] == config_path
         assert captured["profile"] == get_profile("e1-20261215")
         assert state["auth"].integration_version == "demo-2"
+        assert not state["auth"].quota_write_enabled
+    monkeypatch.setenv("CODEBUDDY_QUOTA_WRITE_ENABLED", "true")
+    async with app.router.lifespan_context(app) as state:
+        assert state is not None and state["auth"].quota_write_enabled
+    monkeypatch.setenv("CODEBUDDY_QUOTA_WRITE_ENABLED", "unknown")
+    with pytest.raises(ValidationError):
+        load_settings()
 
 
 @pytest.mark.anyio

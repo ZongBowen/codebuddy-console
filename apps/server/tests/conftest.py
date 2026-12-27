@@ -33,6 +33,7 @@ def isolate_enterprise_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CODEBUDDY_PUBLIC_ORIGIN", raising=False)
     monkeypatch.delenv("CODEBUDDY_USAGE_CONFIRMATION_TIME", raising=False)
     monkeypatch.delenv("CODEBUDDY_INTEGRATION_VERSION", raising=False)
+    monkeypatch.delenv("CODEBUDDY_QUOTA_WRITE_ENABLED", raising=False)
 
 
 @pytest.fixture(scope="session")

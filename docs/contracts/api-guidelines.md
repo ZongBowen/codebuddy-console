@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-26"
+last_reviewed: "2026-12-27"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -106,7 +106,11 @@ source_of_truth: "../product/roles-and-permissions.md"
 | --- | --- |
 | `POST /quota-previews` | 传非空且不重复的 `memberIds` 或一个 `departmentId`，ID 均为正整数。去除首尾空白后 `reason` 为 1–500 字，含 NUL 返回 422。有限额度传 `limitType: "limited"` 和整数 `newLimit`（1–999999999），不限量传 `limitType: "unlimited"` 并省略数值。成功返回 200 和预览 `id` |
 | `GET /quota-previews/{id}` | 200 返回本人原预览、`expiresAt`、`readyCount`、`canConfirm` 和逐人 `items`。已确认时 `operationId` 指向原任务。重开不重新读取限额，不延长有效期 |
-| `POST /quota-operations` | 仅传 `previewId` 和单个 `Idempotency-Key` 请求头（1–128 个可见 ASCII 字符，不含空格）。首次入队与同键重放均返回 202，包含 `operationId`、`status`、`confirmedAt` 和 `queueDeadline`。入队不代表已发送或已调整 |
+| `POST /quota-operations` | 首次提交 `previewId`、布尔值 `execute: true` 和单个 `Idempotency-Key` 请求头（1–128 个可见 ASCII 字符，不含空格）。首次入队与同键重放均返回 202，包含 `operationId`、`status`、`confirmedAt` 和 `queueDeadline`。入队不代表已发送或已调整 |
+
+`writeEnabled` 表示部署端和预览生成时均已开放写入。为 `false` 时 `canConfirm` 也为 `false`。首次确认时，停写返回 `409 QUOTA_WRITE_DISABLED`，旧版或只读预览返回 `409 READ_ONLY_PREVIEW`。在预览取数开始后，若待调整成员被人工结束，拒绝生成或确认旧预览并返回 `409 TARGET_RESOLVED`。均需在开放写入后重新预览。已确认的同键请求仍返回原任务。
+
+首次确认必须显式声明向上游执行调额。缺少 `execute` 或传 `false` 返回 `409 EXECUTION_REQUIRED`，提示刷新页面后重新预览并确认。字符串、数字及空值返回 422。执行声明不替代 P5、预览归属或部署开关。重放先按企业、发起人、幂等键与预览 ID 检查，沿用原来只包含 `previewId` 的请求摘要。旧页面省略声明时只能取回已有回执，不能创建任务。
 
 逐人 `oldLimitType` 区分有限、不限量和未知。仅原值和目标均有限时计算 `difference`，其余为空。上游当前周期累计 `totalUsed` 为十进制字符串，未知为空，供预览参考。仅 `ready` 项进入任务，`unchanged`、`invalid`、`unknown` 分别表示同值、无效成员和未知原限额。
 
@@ -114,15 +118,29 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 其余确认冲突均返回 409。空执行清单为 `NO_TARGETS`，同键异请求为 `IDEMPOTENCY_CONFLICT`，同预览换键为 `PREVIEW_CONSUMED`。`TARGET_OCCUPIED` 的 `error.memberIds` 给出冲突成员，整批未入队。若本次请求还处理了旧任务超时，可按错误响应的 `requestId` 查找已提交的超时审计。重试规则见[调额示例](#调额示例)。
 
+### 调额执行与复核
+
+[M3-02](../../specs/m3/tasks.md#m3-02-执行与复核) 在本地契约 `0.1.0` 增加以下入口。确认返回后按 `operationId` 轮询。离开页面不取消任务。
+
+| 方法与路径 | 请求及结果 |
+| --- | --- |
+| `GET /members/{id}` | P2。返回可见成员的姓名、UUID、当前归属、`limitKind`、`currentLimit` 和本次 `observedAt`。离开、未知和不限量时数值为空。无上游操作信息 |
+| `GET /jobs`、`GET /members/{id}/quota-history` | P6。本企业调额任务和指定执行成员的任务历史。预览跳过的人员只见于任务详情 |
+| `GET /quota-operations/{id}`、`GET /jobs/{id}` | P6。同一份调额详情，含发起人、原因、周期、逐人结果、发送批次与审计。没有本企业任务时返回 404 |
+| `GET /quota-operations/{id}/batches`、`GET /audit-logs` | P6。前者返回该任务各批次的发送意图、响应和回查进度。后者分页返回调额审计 |
+| `POST /quota-operations/{id}/reconcile` | P5。无需请求体，为仍占用的成员安排一次只读回查。返回 200 和更新后的详情，继续按原任务 ID 轮询 |
+| `POST /quota-operations/{id}/resolve` | P5。提交 `executionStopped: true`，以及各 1–500 字的 `evidence`、`risk` 和 `reason`。返回 200 和已结束的详情。缺少确认或材料返回 422 |
+
+任务和审计列表支持 `operationId`、`memberId`、`requestId`、`page`、`pageSize` 及 `sort=newest|oldest`，默认按 ID 倒序。成员历史以路径中的成员为准。预览审计没有任务 ID，按预览引用关联任务和执行成员，组合指定正确的请求 ID、任务与成员也能命中。可按本地请求 ID、确认周期请求 ID 或执行时的上游请求 ID 检索。
+
+`queued`、`running` 和 `verifying` 表示仍在处理。仅 `needs_review` 允许复核和人工结束，其余状态返回 `409 NOT_IN_REVIEW`。逐人 `verified` 表示实际观测达到目标，`resolved` 表示人工结束且未核实。批次 `affectedCount` 为空表示未取得有效成功响应。原值冲突和未发送原因随逐人结果返回。每次写前、回查的观测见 `audit[].evidence.observations`。
+
 ## 接口目录
 
-下表仍为设计草案。成员详情待后续里程碑，手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
+下表仍为设计草案。手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
 
 | 资源 | 方法与路径 | 使用约束 |
 | --- | --- | --- |
-| 成员 | `GET /members/{id}` | P3，只返回当前可见成员及授权字段。管理员不可读取调额历史或最近调额信息 |
-| 复核 | `POST /quota-operations/{id}/reconcile`、`POST /quota-operations/{id}/resolve` | P5，前者只读核实，后者记录处置原因 |
-| 结果与日志 | `GET /quota-operations/{id}`、`GET /jobs`、`GET /jobs/{id}`、`GET /audit-logs` | P6，企业任务、逐人调额历史、调额批次与审计仅限超管。管理员通过 P2 查询可见用量进度 |
 | 接入 | `GET /integration`、`POST /integration/test` | P7，显示配置版本、能力和最近成功时间 |
 
 认证前后的会话要求见[身份认证](../security/authentication.md)。身份、权限与对象范围的检查顺序见[授权检查](../security/authorization.md)。
@@ -191,11 +209,11 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 ## 调额示例
 
-额度预览请求示例为 `{"memberIds":[11,12],"limitType":"limited","newLimit":5000,"reason":"项目周期调整"}`。确认使用 `POST /quota-operations`，请求体为 `{"previewId":42}`，用 `Idempotency-Key` 请求头传递本次操作的唯一幂等键，首次入队返回 `202` 和 `operationId`。服务端用企业、发起人和键定位重放，检查请求摘要。
+额度预览请求示例为 `{"memberIds":[11,12],"limitType":"limited","newLimit":5000,"reason":"项目周期调整"}`。确认使用 `POST /quota-operations`，首次确认请求体为 `{"previewId":42,"execute":true}`，用 `Idempotency-Key` 请求头传递本次操作的唯一幂等键，首次入队返回 `202` 和 `operationId`。服务端用企业、发起人和键定位重放，检查请求摘要。
 
 同一幂等键的请求匹配、重复确认及占用冲突按[预览和确认](../product/workflows/quota-adjustment.md#预览和确认)处理。客户端重试同一确认时保留原请求体和幂等键。
 
-任务[排队超时](../product/workflows/quota-adjustment.md#执行时限)后，同键同请求仍返回原任务及 `status: "expired"`，所有目标均未发送。继续调额需用新预览和新幂等键确认。独立的任务结果接口留待 M3-02。
+任务[排队超时](../product/workflows/quota-adjustment.md#执行时限)后，同键同请求仍返回原任务及 `status: "expired"`，所有目标均未发送。继续调额需用新预览和新幂等键确认。旧版仅确认本地入队的任务也返回 `expired`，其审计事件为 `reconfirm_required`。按[结果接口](#调额执行与复核)读取原任务。
 
 ## 生成与切换
 

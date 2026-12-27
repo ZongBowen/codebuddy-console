@@ -13,6 +13,7 @@ import {
 import {
   Building2,
   CalendarRange,
+  ClipboardList,
   Gauge,
   CodeXml,
   UserRound,
@@ -31,6 +32,7 @@ import * as api from "./api/accounts";
 import { Feedback, useAction, value } from "./feedback";
 import { Departments } from "./departments";
 import { Usage } from "./usage";
+import { MemberQuota, QuotaJobs } from "./quota-results";
 import { Quotas } from "./quotas";
 
 const queries = new QueryClient({
@@ -285,6 +287,7 @@ const pages = {
   departments: "研发处",
   usage: "用量查询",
   quotas: "额度调整",
+  jobs: "任务与审计",
   accounts: "账户管理",
   profile: "个人设置",
 };
@@ -311,10 +314,12 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   const canManage = user.capabilities.includes("P4");
   const canRead = user.capabilities.includes("P3");
   const canQuery = user.capabilities.includes("P2");
+  const canAudit = user.capabilities.includes("P6");
   const canAdjust = user.capabilities.includes("P5");
   const page =
     !canRead ||
     (selectedPage === "usage" && !canQuery) ||
+    (selectedPage === "jobs" && !canAudit) ||
     (selectedPage === "quotas" && !canAdjust) ||
     (selectedPage === "departments" && !user.canManageDepartments) ||
     (selectedPage === "accounts" && !canManage)
@@ -379,6 +384,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
           {canRead && nav("members", <Users />)}
           {canQuery && nav("usage", <CalendarRange />)}
           {canAdjust && nav("quotas", <Gauge />)}
+          {canAudit && nav("jobs", <ClipboardList />)}
           {user.canManageDepartments && nav("departments", <Building2 />)}
           {canManage && nav("accounts", <ShieldCheck />)}
           {nav("profile", <UserRound />)}
@@ -422,6 +428,8 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
             <Personal profile={user} signOut={signOut} />
           ) : page === "usage" ? (
             <Usage profile={user} onSample={reportSample} />
+          ) : page === "jobs" ? (
+            <QuotaJobs />
           ) : page === "quotas" ? (
             <Quotas onSample={reportSample} />
           ) : page === "departments" ? (
@@ -431,6 +439,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
               key={page}
               page={page}
               manage={canManage}
+              canAudit={canAudit}
               onSample={reportSample}
               done={(message) => {
                 setPage("accounts");
@@ -488,16 +497,19 @@ type Selection = {
 function Directory({
   page,
   manage,
+  canAudit,
   onSample,
   done,
 }: {
   page: "members" | "accounts";
   onSample: (sample?: string) => void;
   manage: boolean;
+  canAudit: boolean;
   done: (msg: string) => void;
 }) {
   const [term, setTerm] = useState("");
   const [index, setIndex] = useState(1);
+  const [memberId, setMemberId] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const list = useQuery({
     queryKey: [page, term, index],
@@ -508,6 +520,14 @@ function Directory({
   });
   const sample = list.data?.meta?.sampledAt;
   useEffect(() => onSample(sample), [sample, onSample]);
+  if (memberId)
+    return (
+      <MemberQuota
+        id={memberId}
+        history={canAudit}
+        back={() => setMemberId(undefined)}
+      />
+    );
   const total = list.data?.meta?.total ?? 0;
   const label = page === "members" ? "姓名或 UUID" : "登录邮箱";
   return (
@@ -524,6 +544,7 @@ function Directory({
       >
         <input
           name="q"
+          defaultValue={term}
           aria-label={label}
           placeholder={"搜索" + label}
           type="search"
@@ -561,7 +582,11 @@ function Directory({
             {list.data?.data.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <b>{p.name}</b>
+                  {page === "members" ? (
+                    <button onClick={() => setMemberId(p.id)}>{p.name}</button>
+                  ) : (
+                    <b>{p.name}</b>
+                  )}
                   <small>{p.userId}</small>
                 </td>
                 {"email" in p ? (

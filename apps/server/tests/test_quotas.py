@@ -126,6 +126,7 @@ class Upstream:
 async def api(
     owner: Browser, remote: Directory, directory: DirectorySync, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[Upstream]:
+    monkeypatch.setattr(owner.auth, "quota_write_enabled", True)
     mock = Upstream(remote)
     async with httpx.AsyncClient(base_url=BASE_URL, transport=httpx.MockTransport(mock)) as http:
         client = CodeBuddyClient(http, "demo", remote.token, profile=get_profile("e1-20261215"))
@@ -141,7 +142,7 @@ async def preview(browser: Browser, members: list[int] | None = None) -> dict:
 
 async def confirm(browser: Browser, pid: int, key: str = "first") -> httpx.Response:
     return await browser.http.post(
-        OPERATIONS, json={"previewId": pid}, headers={"Idempotency-Key": key}
+        OPERATIONS, json={"previewId": pid, "execute": True}, headers={"Idempotency-Key": key}
     )
 
 

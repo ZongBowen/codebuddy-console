@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-26"
+last_reviewed: "2026-12-27"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -22,6 +22,7 @@ source_of_truth: "../architecture/system-overview.md"
 | 数据目录 | `CODEBUDDY_DATA_DIR` 必填，指向版本目录外的本地持久化绝对路径。目录锁和 `console.sqlite3` 使用解析符号链接和 `..` 后的同一实际目录。首次升级可创建目录 | 迁移进程和服务进程使用同一环境变量 |
 | 数据保留期限 | 业务历史长期保留，会话和链接过期满 7 天后清理 | [保留期限](../data/retention.md#保留期限) |
 | 用量读取配置 | `CODEBUDDY_USAGE_PROFILE=default`。启用已核对的 E1 明细读取时设为 `e1-20261215` | 服务启动将配置映射为受控的 `ReadProfile`。未知值拒绝启动，不能在环境中注入未核对的上游差异 |
+| 调额写入开关 | `CODEBUDDY_QUOTA_WRITE_ENABLED` 默认 `false`。仅在企业授权且完成[发布检查](deployment.md#发布)后显式设置为 `true` 并重启 | 只影响远端调额和首次确认。配置企业文件不会打开写入。停写仍处理原队列超时、已发批次的只读回查和人工复核 |
 | 调额接入版本 | `CODEBUDDY_INTEGRATION_VERSION` 默认 `1`，1–64 位 ASCII 字母、数字、下划线、点或连字符 | 部署端为每次接入变更指定新版本，包括凭据轮换。只填版本标识，禁止填入凭据。首次确认同时校验此标识和读取配置版本 |
 
 [M0-05 部署端命令](../architecture/development.md#m0-05-企业只读联调)只读取显式指定的 dotenv 文件，使用 `enterpriseId`、`apiKey` 和 `baseUrl`，不做变量插值。任一行解析失败时拒绝整份配置，不使用已读到的旧值发起请求。地址限定为[标准服务基址](../contracts/codebuddy-integration.md)，不跟随重定向。配置文件由部署端限制访问，不纳入版本控制。读取规则由 `--profile` 显式指定，`e1-20261215` 仅对应[本次观测](../contracts/codebuddy-integration.md#e1-只读联调)，不改变服务启动配置。
@@ -51,7 +52,7 @@ M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。
 | 调额预览有效期 | 10 分钟，最迟到周期终点 | [预览服务](../../apps/server/app/quotas/previews.py)只在首次确认时限制有效期 |
 | 调额任务排队时限 | 10 分钟（已确认） | 从首次确认入队起独立计时，仅约束[尚未开始的任务](../product/workflows/quota-adjustment.md#执行时限) |
 | 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |
-| 回查观察窗口、退避和最大尝试次数 | 待联调 | 接入维护者依据 C4、C5 在 M3 确认 |
+| 回查观察窗口、退避和最大尝试次数 | [本地模拟](../../apps/server/app/quotas/state.py)成功响应后立即回查，结果未知先等 2 秒。仍未核实则分别再等 2 秒、5 秒，自动回查共至多 3 次。上游 `Retry-After` 要求等待更久时按较晚时刻调度 | 人工重新核实每次只回查一轮。接入维护者在 M3-03 依据 C4、C5 确认实际参数 |
 | 写锁等待和任务并发 | M0-01 每个 SQLite 连接忙等待上限为 5 秒，任务并发待测 | 后端与运维依据 M2 负载结果确认 |
 
 ## 接入配置变更

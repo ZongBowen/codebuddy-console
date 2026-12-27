@@ -2391,7 +2391,7 @@ paths:
   /api/v1/quota-operations:
     post:
       summary: 确认调额并入队
-      description: P5。只接受本人预览 ID 和唯一幂等键。同键同请求返回原任务，不延长排队时限。
+      description: P5。首次确认本人预览须传 execute=true 授权执行。原键与预览 ID 重放可省略声明，不续期。
       operationId: confirm_quota_api_v1_quota_operations_post
       parameters:
       - name: Idempotency-Key
@@ -2438,6 +2438,841 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Reply_QuotaReceipt_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/members/{id}:
+    get:
+      summary: 读取可见成员资料和当前限额
+      description: P2。按当前研发处范围复核，始终排除操作人、上游操作时间和调额历史。
+      operationId: member_quota_api_v1_members__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_CurrentQuota_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/jobs:
+    get:
+      summary: 检索企业调额任务
+      description: P6。按任务、目标成员或请求 ID 筛选，默认最新在前。
+      operationId: jobs_api_v1_jobs_get
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - newest
+          - oldest
+          type: string
+          default: newest
+          title: Sort
+      - name: operationId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Operationid
+      - name: memberId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Memberid
+      - name: requestId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+          - type: 'null'
+          title: Requestid
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReply_QuotaJob_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/members/{id}/quota-history:
+    get:
+      summary: 查看成员调额历史
+      description: P6。仅返回该成员曾被占用的调额任务，逐人结果见任务详情。
+      operationId: member_history_api_v1_members__id__quota_history_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - newest
+          - oldest
+          type: string
+          default: newest
+          title: Sort
+      - name: operationId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Operationid
+      - name: memberId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Memberid
+      - name: requestId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+          - type: 'null'
+          title: Requestid
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReply_QuotaJob_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-operations/{id}:
+    get:
+      summary: 查看调额逐人结果与审计
+      description: P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+      operationId: quota_operation_api_v1_quota_operations__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaDetail_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/jobs/{id}:
+    get:
+      summary: 查看企业调额任务详情
+      description: P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+      operationId: quota_operation_api_v1_jobs__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaDetail_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-operations/{id}/batches:
+    get:
+      summary: 查看调额发送批次
+      description: P6。返回各批成员、发送意图、上游响应及回查进度。
+      operationId: quota_batches_api_v1_quota_operations__id__batches_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_list_BatchInfo__'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/audit-logs:
+    get:
+      summary: 检索调额审计
+      description: P6。仅本企业调额审计。按任务、目标成员或请求 ID 筛选。
+      operationId: quota_audit_api_v1_audit_logs_get
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Pagesize
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - newest
+          - oldest
+          type: string
+          default: newest
+          title: Sort
+      - name: operationId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Operationid
+      - name: memberId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            exclusiveMinimum: 0
+          - type: 'null'
+          title: Memberid
+      - name: requestId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+          - type: 'null'
+          title: Requestid
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReply_AuditEntry_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-operations/{id}/reconcile:
+    post:
+      summary: 只读复核待核实的调额目标
+      description: P5。仅待复核任务可再次回查，已核实成员不参与，不重发调额请求。
+      operationId: reconcile_api_v1_quota_operations__id__reconcile_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaDetail_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-operations/{id}/resolve:
+    post:
+      summary: 人工结束待复核任务
+      description: P5。确认执行已结束，记录证据、风险与原因并释放占用。后续调整需新预览。
+      operationId: resolve_api_v1_quota_operations__id__resolve_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resolution'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaDetail_'
         '401':
           content:
             application/json:
@@ -2560,6 +3395,119 @@ components:
       required:
       - action
       title: Archive
+    AuditEntry:
+      properties:
+        id:
+          type: integer
+          title: Id
+        actorId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Actorid
+        actorRole:
+          type: string
+          title: Actorrole
+        action:
+          type: string
+          title: Action
+        previewId:
+          type: integer
+          title: Previewid
+        operationId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Operationid
+        requestId:
+          type: string
+          title: Requestid
+        recordedAt:
+          type: string
+          title: Recordedat
+        cycleRequestId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cyclerequestid
+        cycleObservedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cycleobservedat
+        evidence:
+          anyOf:
+          - $ref: '#/components/schemas/Evidence'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - actorId
+      - actorRole
+      - action
+      - previewId
+      - operationId
+      - requestId
+      - recordedAt
+      - cycleRequestId
+      - cycleObservedAt
+      - evidence
+      title: AuditEntry
+    BatchInfo:
+      properties:
+        id:
+          type: integer
+          title: Id
+        memberIds:
+          items:
+            type: integer
+          type: array
+          title: Memberids
+        intentAt:
+          type: string
+          title: Intentat
+        finishedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Finishedat
+        upstreamId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Upstreamid
+        affectedCount:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Affectedcount
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        nextCheckAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nextcheckat
+        attempts:
+          type: integer
+          title: Attempts
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - memberIds
+      - intentAt
+      - finishedAt
+      - upstreamId
+      - affectedCount
+      - error
+      - nextCheckAt
+      - attempts
+      title: BatchInfo
     ChangePassword:
       properties:
         currentPassword:
@@ -2620,11 +3568,61 @@ components:
           maximum: 9.223372036854776e+18
           exclusiveMinimum: 0.0
           title: Previewid
+        execute:
+          type: boolean
+          title: Execute
+          description: 首次入队须明确传 true 同意向上游执行调额。原键重放可省略。
+          default: false
       additionalProperties: false
       type: object
       required:
       - previewId
       title: ConfirmQuota
+    CurrentQuota:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        name:
+          type: string
+          title: Name
+        userId:
+          type: string
+          title: Userid
+        departmentName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Departmentname
+        limitKind:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          - unknown
+          - departed
+          title: Limitkind
+        currentLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Currentlimit
+        observedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Observedat
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - name
+      - userId
+      - departmentName
+      - limitKind
+      - currentLimit
+      - observedAt
+      title: CurrentQuota
     CustomQuery:
       properties:
         departmentId:
@@ -2890,6 +3888,35 @@ components:
       required:
       - email
       title: Email
+    Evidence:
+      properties:
+        batchId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Batchid
+        message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Message
+        upstreamIds:
+          items:
+            type: string
+          type: array
+          title: Upstreamids
+        observations:
+          items:
+            $ref: '#/components/schemas/Observation'
+          type: array
+          title: Observations
+        resolution:
+          anyOf:
+          - $ref: '#/components/schemas/Resolution'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      title: Evidence
     Failure:
       properties:
         error:
@@ -3041,6 +4068,25 @@ components:
       - data
       - meta
       title: ListReply[AccountInfo]
+    ListReply_AuditEntry_:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/ListMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: ListReply[AuditEntry]
     ListReply_MemberInfo_:
       properties:
         data:
@@ -3060,6 +4106,25 @@ components:
       - data
       - meta
       title: ListReply[MemberInfo]
+    ListReply_QuotaJob_:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/QuotaJob'
+          type: array
+          title: Data
+        meta:
+          $ref: '#/components/schemas/ListMeta'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - meta
+      title: ListReply[QuotaJob]
     Login:
       properties:
         email:
@@ -3252,6 +4317,64 @@ components:
       required:
       - message
       title: Notice
+    Observation:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        limitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          - unknown
+          title: Limittype
+        limit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Limit
+        observedAt:
+          type: string
+          title: Observedat
+        operator:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Operator
+        operatorId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Operatorid
+        operatedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Operatedat
+        difference:
+          type: string
+          enum:
+          - target
+          - original
+          - other
+          - invalid
+          - missing
+          - unknown
+          - error
+          title: Difference
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - limitType
+      - limit
+      - observedAt
+      - operator
+      - operatorId
+      - operatedAt
+      - difference
+      title: Observation
     Preview:
       properties:
         purpose:
@@ -3537,6 +4660,168 @@ components:
       - targets
       - status
       title: QueryScope
+    QuotaDetail:
+      properties:
+        operationId:
+          type: integer
+          title: Operationid
+        status:
+          type: string
+          enum:
+          - queued
+          - expired
+          - running
+          - verifying
+          - needs_review
+          - succeeded
+          - partial
+          - failed
+          title: Status
+        confirmedAt:
+          type: string
+          title: Confirmedat
+        queueDeadline:
+          type: string
+          title: Queuedeadline
+        actorId:
+          type: integer
+          title: Actorid
+        actorName:
+          type: string
+          title: Actorname
+        previewId:
+          type: integer
+          title: Previewid
+        reason:
+          type: string
+          title: Reason
+        startedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Startedat
+        limitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          title: Limittype
+        newLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Newlimit
+        cycleType:
+          type: string
+          title: Cycletype
+        startAt:
+          type: string
+          title: Startat
+        endExclusive:
+          type: string
+          title: Endexclusive
+        items:
+          items:
+            $ref: '#/components/schemas/QuotaResult'
+          type: array
+          title: Items
+        batches:
+          items:
+            $ref: '#/components/schemas/BatchInfo'
+          type: array
+          title: Batches
+        audit:
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+          type: array
+          title: Audit
+      additionalProperties: false
+      type: object
+      required:
+      - operationId
+      - status
+      - confirmedAt
+      - queueDeadline
+      - actorId
+      - actorName
+      - previewId
+      - reason
+      - startedAt
+      - limitType
+      - newLimit
+      - cycleType
+      - startAt
+      - endExclusive
+      - items
+      - batches
+      - audit
+      title: QuotaDetail
+    QuotaJob:
+      properties:
+        operationId:
+          type: integer
+          title: Operationid
+        status:
+          type: string
+          enum:
+          - queued
+          - expired
+          - running
+          - verifying
+          - needs_review
+          - succeeded
+          - partial
+          - failed
+          title: Status
+        confirmedAt:
+          type: string
+          title: Confirmedat
+        queueDeadline:
+          type: string
+          title: Queuedeadline
+        actorId:
+          type: integer
+          title: Actorid
+        actorName:
+          type: string
+          title: Actorname
+        previewId:
+          type: integer
+          title: Previewid
+        reason:
+          type: string
+          title: Reason
+        startedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Startedat
+        limitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          title: Limittype
+        newLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Newlimit
+      additionalProperties: false
+      type: object
+      required:
+      - operationId
+      - status
+      - confirmedAt
+      - queueDeadline
+      - actorId
+      - actorName
+      - previewId
+      - reason
+      - startedAt
+      - limitType
+      - newLimit
+      title: QuotaJob
     QuotaPreviewInfo:
       properties:
         id:
@@ -3595,6 +4880,9 @@ components:
         canConfirm:
           type: boolean
           title: Canconfirm
+        writeEnabled:
+          type: boolean
+          title: Writeenabled
       additionalProperties: false
       type: object
       required:
@@ -3613,6 +4901,7 @@ components:
       - readyCount
       - operationId
       - canConfirm
+      - writeEnabled
       title: QuotaPreviewInfo
     QuotaReceipt:
       properties:
@@ -3645,6 +4934,65 @@ components:
       - confirmedAt
       - queueDeadline
       title: QuotaReceipt
+    QuotaResult:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        name:
+          type: string
+          title: Name
+        userId:
+          type: string
+          title: Userid
+        oldLimitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          - unknown
+          title: Oldlimittype
+        oldLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Oldlimit
+        status:
+          type: string
+          enum:
+          - unchanged
+          - invalid
+          - unknown
+          - queued
+          - not_sent
+          - conflict
+          - verifying
+          - verified
+          - needs_review
+          - resolved
+          title: Status
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        releasedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Releasedat
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - name
+      - userId
+      - oldLimitType
+      - oldLimit
+      - status
+      - note
+      - releasedAt
+      title: QuotaResult
     RankedMember:
       properties:
         memberId:
@@ -3705,6 +5053,24 @@ components:
       required:
       - data
       title: Reply[Changes]
+    Reply_CurrentQuota_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CurrentQuota'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[CurrentQuota]
     Reply_Delivery_:
       properties:
         data:
@@ -3795,6 +5161,24 @@ components:
       required:
       - data
       title: Reply[Profile]
+    Reply_QuotaDetail_:
+      properties:
+        data:
+          $ref: '#/components/schemas/QuotaDetail'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[QuotaDetail]
     Reply_QuotaPreviewInfo_:
       properties:
         data:
@@ -3849,6 +5233,58 @@ components:
       required:
       - data
       title: Reply[SessionInfo]
+    Reply_list_BatchInfo__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/BatchInfo'
+          type: array
+          title: Data
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[list[BatchInfo]]
+    Resolution:
+      properties:
+        executionStopped:
+          type: boolean
+          title: Executionstopped
+        evidence:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Evidence
+        risk:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Risk
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - executionStopped
+      - evidence
+      - risk
+      - reason
+      title: Resolution
     SessionInfo:
       properties:
         csrfToken:

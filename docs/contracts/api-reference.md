@@ -248,6 +248,78 @@ P5。仅本人可重开已保存的预览，不重新采样或延长有效期。
 
 `POST /api/v1/quota-operations` · `confirm_quota_api_v1_quota_operations_post`
 
-P5。只接受本人预览 ID 和唯一幂等键。同键同请求返回原任务，不延长排队时限。
+P5。首次确认本人预览须传 execute=true 授权执行。原键与预览 ID 重放可省略声明，不续期。
 
 响应状态码 202、401、403、404、409、422、429、503
+
+## 读取可见成员资料和当前限额
+
+`GET /api/v1/members/{id}` · `member_quota_api_v1_members__id__get`
+
+P2。按当前研发处范围复核，始终排除操作人、上游操作时间和调额历史。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 检索企业调额任务
+
+`GET /api/v1/jobs` · `jobs_api_v1_jobs_get`
+
+P6。按任务、目标成员或请求 ID 筛选，默认最新在前。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 查看成员调额历史
+
+`GET /api/v1/members/{id}/quota-history` · `member_history_api_v1_members__id__quota_history_get`
+
+P6。仅返回该成员曾被占用的调额任务，逐人结果见任务详情。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 查看调额逐人结果与审计
+
+`GET /api/v1/quota-operations/{id}` · `quota_operation_api_v1_quota_operations__id__get`
+
+P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 查看企业调额任务详情
+
+`GET /api/v1/jobs/{id}` · `quota_operation_api_v1_jobs__id__get`
+
+P6。按企业读取。批次响应与逐人观测独立，目标已核实不代表写调用已确认。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 查看调额发送批次
+
+`GET /api/v1/quota-operations/{id}/batches` · `quota_batches_api_v1_quota_operations__id__batches_get`
+
+P6。返回各批成员、发送意图、上游响应及回查进度。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 检索调额审计
+
+`GET /api/v1/audit-logs` · `quota_audit_api_v1_audit_logs_get`
+
+P6。仅本企业调额审计。按任务、目标成员或请求 ID 筛选。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 只读复核待核实的调额目标
+
+`POST /api/v1/quota-operations/{id}/reconcile` · `reconcile_api_v1_quota_operations__id__reconcile_post`
+
+P5。仅待复核任务可再次回查，已核实成员不参与，不重发调额请求。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 人工结束待复核任务
+
+`POST /api/v1/quota-operations/{id}/resolve` · `resolve_api_v1_quota_operations__id__resolve_post`
+
+P5。确认执行已结束，记录证据、风险与原因并释放占用。后续调整需新预览。
+
+响应状态码 200、401、403、404、409、422、429、503

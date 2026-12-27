@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr, StrictInt
 
 from .details import MAX_DETAIL_DAYS, MAX_PAGE_SIZE, DetailPage, MemberEvent
 from .members import PAGE_SIZE, MemberPage
@@ -21,6 +21,10 @@ type ReadPath = Literal[
     "usage/members/limit-query",
     "usage/members/detail",
 ]
+
+
+class QuotaUpdate(BaseModel):
+    affected_count: StrictInt = Field(alias="affectedCount", ge=0, le=2**63 - 1)
 
 
 class CodeBuddyError(Exception):
@@ -36,7 +40,9 @@ class CodeBuddyError(Exception):
     ) -> None:
         super().__init__(reason)
         self.request_id = request_id
-        self.retry_after = retry_after
+        # 单次请求只允许短等待。持久化的调额回查还需知道完整等待时长。
+        self.retry_delay = retry_after
+        self.retry_after = retry_after if retry_after is not None and retry_after <= 30 else None
         self.stop_batches = stop_batches
 
 
@@ -69,8 +75,7 @@ def _retry_delay(value: str | None) -> float | None:
             seconds = (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
     except ValueError, TypeError, OverflowError:
         return None
-    # 超过等待预算时结束本轮，不能提前重试。
-    return max(seconds, 0) if seconds <= 30 else None
+    return max(seconds, 0)
 
 
 class CodeBuddyClient:
@@ -95,7 +100,7 @@ class CodeBuddyClient:
 
     async def _request[T: BaseModel](
         self,
-        path: ReadPath,
+        path: ReadPath | Literal["usage/members/quota/update"],
         model: type[T],
         *,
         params: dict[str, int] | None = None,
@@ -194,6 +199,26 @@ class CodeBuddyClient:
     async def quota_cycle(self) -> tuple[CycleData, str | None]:
         return await self._read("usage/quota-cycle", CycleData)
 
+    async def update_quota(
+        self, user_ids: tuple[UUID, ...], cycle_type: str, limit_type: str, new_limit: int | None
+    ) -> tuple[int, str | None]:
+        """仅接受具体成员。写调用绝不经过 _read 的退避重试。"""
+        if not 1 <= len(user_ids) <= 20 or len(set(user_ids)) != len(user_ids):
+            raise ValueError("调额成员批次无效")
+        if not cycle_type.strip():
+            raise ValueError("调额周期无效")
+        payload: dict[str, object] = {
+            "userIds": [str(uid) for uid in user_ids],
+            "cycleType": cycle_type,
+            "limitType": limit_type,
+        }
+        if limit_type == "limited" and type(new_limit) is int and 1 <= new_limit <= 999_999_999:
+            payload["newLimit"] = new_limit
+        elif limit_type != "unlimited" or new_limit is not None:
+            raise ValueError("目标限额无效")
+        data, rid = await self._request("usage/members/quota/update", QuotaUpdate, payload=payload)
+        return data.affected_count, rid
+
     async def query_page(
         self,
         user_ids: tuple[UUID, ...],
@@ -202,6 +227,7 @@ class CodeBuddyClient:
         *,
         window: TimeWindow | None,
         end_inclusive: bool,
+        retry_limits: bool = True,
         before_request: Callable[[], object] | None = None,
     ) -> tuple[QueryPage, str | None]:
         if not user_ids or page_num < 1 or not 1 <= page_size <= 500:
@@ -212,6 +238,11 @@ class CodeBuddyClient:
             "pageSize": page_size,
         }
         if window is None:
+            if not retry_limits:
+                # 调额执行器自行持久化等待时限，不能先在客户端休眠或重试。
+                if before_request:
+                    before_request()
+                return await self._request("usage/members/limit-query", QueryPage, payload=payload)
             return await self._read(
                 "usage/members/limit-query",
                 QueryPage,

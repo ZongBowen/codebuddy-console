@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-26"
+last_reviewed: "2026-12-27"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)和 [M3-01 预览与确认](#m3-01-预览与确认)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)、[M3-01 预览与确认](#m3-01-预览与确认)和 [M3-02 执行与复核](#m3-02-执行与复核)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-当前 `alembic current --check-heads` 应显示 `0011 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)、[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)、[每日覆盖与事件表](../data/schema.md#m2-用量查询与历史明细)和[调额入队约束](../data/schema.md#m3-01-预览与确认)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前 `alembic current --check-heads` 应显示 `0014 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)、[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)、[每日覆盖与事件表](../data/schema.md#m2-用量查询与历史明细)、[调额入队约束](../data/schema.md#m3-01-预览与确认)及[执行授权、限流和审计索引](../data/schema.md#m3-02-调额执行与复核)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0011`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0014`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -288,6 +288,18 @@ pnpm --dir apps/web test:e2e quotas.spec.ts dashboard.spec.ts
 ```
 
 [接口测试](../../apps/server/tests/test_quotas.py)覆盖权限、选人、限额读取、幂等确认、并发占用、排队失效与确认审计。另在临时副本上验证从 `0010` 升级时保留原任务和占用。[浏览器测试](../../apps/web/e2e/quotas.spec.ts)在服务端已入队后中断确认响应，检查手动重试沿用预览 ID 与原键。本阶段仅本地入队，调度、执行与复核见 [M3-02](../../specs/m3/tasks.md#m3-02-执行与复核)。
+
+### M3-02 执行与复核
+
+完成[依赖安装](#m0-04-契约和前端构建)后从根目录运行。以下用例使用临时 SQLite、虚构成员及模拟上游。无需企业配置。
+
+```bash
+uv run --locked --directory apps/server pytest -q tests/test_quota_execution.py tests/test_quotas.py tests/test_startup.py tests/test_dashboard.py tests/test_web.py
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e quotas.spec.ts dashboard.spec.ts
+```
+
+[执行与恢复测试](../../apps/server/tests/test_quota_execution.py)覆盖独立连接、按批复核、未知写入、重启与权限。子进程在模拟上游收下首批后退出，父进程用原库核实只读恢复及尾批。临时副本分别从 `0011` 和 `0013` 升至 [`0014`](../../apps/server/migrations/versions/0014_调额执行声明与企业限流.py)，检查旧任务失效、原键重放、回查等待继承和审计查询计划。模拟写入须在新预览上明确确认执行。已有执行记录时拒绝降级。[浏览器服务](../../apps/server/scripts/serve_test.py)在四人样例中按 UUID 保存模拟限额，批量场景有意遗漏一名成员。测试服务仅在四人模拟样例显式开启调额写入。正常服务默认关闭，见[部署输入](../operations/configuration.md#部署输入)。手动复核只读。真实写后可见性留待 [M3-03](../../specs/m3/tasks.md#m3-03-企业联调)。
 
 ### 后端检查与构建
 

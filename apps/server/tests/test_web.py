@@ -11,6 +11,12 @@ from scripts.check_docs import check_docs
 from scripts.contracts import REFERENCE, ROOT, SCHEMA, TYPES, verify_files
 
 
+def test_development_guide_matches_migration_head(head: str) -> None:
+    guide = (ROOT / "docs/architecture/development.md").read_text(encoding="utf-8")
+    assert f"`{head} (head)`" in guide
+    assert f"`database=ok migration={head}`" in guide
+
+
 def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
     schema = server.openapi()
     assert not data_dir.exists()
@@ -41,6 +47,15 @@ def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
             "quota-previews",
             "quota-previews/{id}",
             "quota-operations",
+            "quota-operations/{id}",
+            "quota-operations/{id}/batches",
+            "quota-operations/{id}/reconcile",
+            "quota-operations/{id}/resolve",
+            "members/{id}",
+            "members/{id}/quota-history",
+            "jobs",
+            "jobs/{id}",
+            "audit-logs",
             "usage/queries",
             "usage/queries/{id}",
             "usage/queries/{id}/refresh",

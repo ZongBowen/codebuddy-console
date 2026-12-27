@@ -141,20 +141,27 @@ def verify(encoded: str | None, password: str) -> bool:
         return False
 
 
-type Permission = Literal["public", "P1", "P2", "P3:read", "P3:write", "P4", "P5"]
+type Permission = Literal["public", "P1", "P2", "P3:read", "P3:write", "P4", "P5", "P6"]
 
 
 class Authentication:
     def __init__(
-        self, directory: DirectorySync, origin: str, *, integration_version: str = "1"
+        self,
+        directory: DirectorySync,
+        origin: str,
+        *,
+        integration_version: str = "1",
+        quota_write_enabled: bool = False,
     ) -> None:
         self.directory = directory
         self.integration_version = integration_version
+        self.quota_write_enabled = quota_write_enabled
         self.origin = origin
         self.enterprise = directory.enterprise_id
         self.limits = RateLimit()
         self.slots = asyncio.Semaphore(2)
         self.usage_ready = asyncio.Event()
+        self.quota_ready = asyncio.Event()
 
     async def compute[T, **P](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         async with self.slots:
@@ -216,6 +223,8 @@ class Authentication:
                     raise Denied(403, "FORBIDDEN", "仅超级管理员可以管理账户")
                 if permission == "P5" and account.role != "super_admin":
                     raise Denied(403, "FORBIDDEN", "仅超级管理员可以调整额度")
+                if permission == "P6" and account.role != "super_admin":
+                    raise Denied(403, "FORBIDDEN", "仅超级管理员可以查看调额任务与审计")
                 if account.role == "admin":
                     department = db.scalar(
                         select(Department)

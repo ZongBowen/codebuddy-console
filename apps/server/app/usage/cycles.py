@@ -11,7 +11,7 @@ from app.usage.models import QuotaCycle
 from app.usage.schemas import CycleOption, CycleOptions
 
 
-def _record(ctx: Context, data: CycleData, observed_at: datetime, profile: str) -> QuotaCycle:
+def record(ctx: Context, data: CycleData, observed_at: datetime, profile: str) -> QuotaCycle:
     identity = dict(enterprise_id=ctx.actor.enterprise_id, profile=profile, **data.model_dump())
     row = ctx.db.scalar(select(QuotaCycle).filter_by(**identity))
     if row is None:
@@ -38,7 +38,7 @@ def options(
     current = None
     status = "unavailable"
     if data is not None:
-        row = _record(ctx, data, observed_at, profile)
+        row = record(ctx, data, observed_at, profile)
         if row.start_at is not None:
             current = row.id
             status = "available"

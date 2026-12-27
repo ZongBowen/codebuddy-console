@@ -22,6 +22,7 @@ from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
 from app.integrations.codebuddy.profiles import get_profile
+from app.quotas.routes import router as quota_router
 from app.usage import executor
 from app.usage.routes import router as usage_router
 
@@ -53,7 +54,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
         async with enterprise_client(
             settings.enterprise_file, profile=get_profile(settings.usage_profile)
         ) as client:
-            auth = Authentication(DirectorySync(engine, client), origin)
+            auth = Authentication(
+                DirectorySync(engine, client),
+                origin,
+                integration_version=settings.integration_version,
+            )
             state["auth"] = auth
             state["usage_confirmation_time"] = settings.usage_confirmation_time
             async with executor.running(auth):
@@ -93,6 +98,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     app.include_router(router)
     app.include_router(department_router)
     app.include_router(usage_router)
+    app.include_router(quota_router)
     for error in (Denied, RequestValidationError, AccountError, CodeBuddyError, SQLAlchemyError):
         app.add_exception_handler(error, failure)
 

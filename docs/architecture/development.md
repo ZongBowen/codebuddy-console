@@ -8,7 +8,7 @@ source_of_truth: "system-overview.md"
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)和 [M2-03 看板与下钻](#m2-03-看板与下钻)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)和 [M3-01 预览与确认](#m3-01-预览与确认)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -78,9 +78,9 @@ uv run --locked alembic check
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 0 --workers 1 --lifespan on
 ```
 
-当前 `alembic current --check-heads` 应显示 `0009 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)、[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)和[每日覆盖与事件表](../data/schema.md#m2-用量查询与历史明细)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
+当前 `alembic current --check-heads` 应显示 `0011 (head)`。升级前核对[账户迁移](../data/schema.md#m1-01-账户表)、[归属回填](../data/schema.md#m1-03-研发处与归属)、[调处撤权与降级限制](../data/schema.md#m1-03-调处撤权)、[周期与离开记录回填](../data/schema.md#m2-01-时间与人员范围)、[每日覆盖与事件表](../data/schema.md#m2-用量查询与历史明细)和[调额入队约束](../data/schema.md#m3-01-预览与确认)。应用、初始化命令和 Alembic 共用目录锁，运行迁移、初始化或诊断前先停服。`current` 和 `check` 只读现有库，缺库时失败，保留原有日志模式。
 
-数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0009`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
+数据库检查通过后，日志会显示对应的迁移版本，当前为 `database=ok migration=0011`。等同一进程输出 `Uvicorn running on` 和实际监听地址后，才确认服务就绪。端口绑定失败时见[启动排查](../operations/incident-runbook.md#定位故障)。按 Ctrl+C 关闭后可再次执行启动命令。
 
 ### M0-02 模拟成员同步
 
@@ -277,6 +277,18 @@ pnpm --dir apps/web test:e2e dashboard.spec.ts usage.spec.ts
 
 [看板接口测试](../../apps/server/tests/test_dashboard.py)验证 P2 和原筛选复用。[浏览器测试](../../apps/web/e2e/dashboard.spec.ts)在两个独立会话内检查 A16–A17，真实调额后回读留待 M3。
 
+### M3-01 预览与确认
+
+完成[依赖安装](#m0-04-契约和前端构建)后从根目录运行。测试使用临时 SQLite 和 HTTPX 模拟上游，无需配置企业接入。浏览器为调额场景单独启动四人样例服务。
+
+```bash
+uv run --locked --directory apps/server pytest -q tests/test_quotas.py tests/test_usage.py tests/test_startup.py tests/test_usage_migration.py tests/test_web.py
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e quotas.spec.ts dashboard.spec.ts
+```
+
+[接口测试](../../apps/server/tests/test_quotas.py)覆盖权限、选人、限额读取、幂等确认、并发占用、排队失效与确认审计。另在临时副本上验证从 `0010` 升级时保留原任务和占用。[浏览器测试](../../apps/web/e2e/quotas.spec.ts)在服务端已入队后中断确认响应，检查手动重试沿用预览 ID 与原键。本阶段仅本地入队，调度、执行与复核见 [M3-02](../../specs/m3/tasks.md#m3-02-执行与复核)。
+
 ### 后端检查与构建
 
 在已完成 `uv sync --locked` 的 `apps/server` 中执行。pytest 使用独立临时库和回环地址的随机端口。
@@ -335,7 +347,7 @@ uv sync --locked --no-dev
 
 ## 变更追溯
 
-以确认调额为例，从 [M3-01](../../specs/m3/tasks.md#m3-01-预览与确认)关联的 [R4](../product/scope.md#范围和需求)和 [P5](../product/roles-and-permissions.md) 找到[预览确认规则](../product/workflows/quota-adjustment.md#预览和确认)、[接口示例](../contracts/api-guidelines.md#调额示例)与[持久化约束](../data/schema.md#持久化约束)。实现位置规划为 `apps/server/app/quotas`。交付时把测试结果写入[A11–A15](../quality/acceptance.md#r4)，由[版本记录](../product/scope.md#版本记录)关联发布版本。
+以确认调额为例，从 [M3-01](../../specs/m3/tasks.md#m3-01-预览与确认)关联的 [R4](../product/scope.md#范围和需求)和 [P5](../product/roles-and-permissions.md) 找到[预览确认规则](../product/workflows/quota-adjustment.md#预览和确认)、[接口示例](../contracts/api-guidelines.md#调额示例)与[持久化约束](../data/schema.md#持久化约束)。实现见[调额模块](../../apps/server/app/quotas)。交付时把测试结果写入[A11–A15](../quality/acceptance.md#r4)，由[版本记录](../product/scope.md#版本记录)关联发布版本。
 
 ---
 

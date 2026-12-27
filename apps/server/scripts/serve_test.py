@@ -103,6 +103,8 @@ class DashboardDirectory:
             if path.endswith("/limit-query"):
                 rows = [{"userId": uid, "cycleLimit": self.limit} for uid in users]
                 self.limit = 20
+            elif path.endswith("/usage/members/query"):
+                rows = [{"userId": uid, "totalUsed": 12.5} for uid in users]
             else:
                 assert path.endswith("/usage/members/detail")
                 start = datetime.fromisoformat(body["timeRange"]["startTime"])

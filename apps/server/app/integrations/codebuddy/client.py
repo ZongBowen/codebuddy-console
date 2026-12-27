@@ -40,6 +40,25 @@ class CodeBuddyError(Exception):
         self.stop_batches = stop_batches
 
 
+class InvalidQueryPage(CodeBuddyError):
+    """整页字段异常，单独传递本批明确无效的成员位置，异常中不保留 UUID 或响应。"""
+
+    def __init__(self, reason: str, request_id: str | None, data: object, user_ids: object) -> None:
+        super().__init__(reason, request_id)
+        invalid = data.get("invalidUserIds") if isinstance(data, dict) else None
+        self.invalid_positions: list[int] = []
+        if not isinstance(invalid, list) or not isinstance(user_ids, list):
+            return
+        reported: set[str] = set()
+        for value in invalid:
+            if isinstance(value, str):
+                try:
+                    reported.add(str(UUID(value)))
+                except ValueError:
+                    continue
+        self.invalid_positions = [i for i, uid in enumerate(user_ids) if uid in reported]
+
+
 def _retry_delay(value: str | None) -> float | None:
     if value is None:
         return 1
@@ -126,7 +145,12 @@ class CodeBuddyClient:
         try:
             return model.model_validate(body.get("data"), context=self.profile), request_id
         except ValueError:
-            raise CodeBuddyError(f"{path} 响应字段无效", request_id) from None
+            reason = f"{path} 响应字段无效"
+            if model is QueryPage and payload is not None:
+                raise InvalidQueryPage(
+                    reason, request_id, body.get("data"), payload.get("userIds")
+                ) from None
+            raise CodeBuddyError(reason, request_id) from None
 
     async def _read[T: BaseModel](
         self,

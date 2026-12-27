@@ -13,6 +13,7 @@ import {
 import {
   Building2,
   CalendarRange,
+  Gauge,
   CodeXml,
   UserRound,
   Users,
@@ -30,6 +31,7 @@ import * as api from "./api/accounts";
 import { Feedback, useAction, value } from "./feedback";
 import { Departments } from "./departments";
 import { Usage } from "./usage";
+import { Quotas } from "./quotas";
 
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -282,6 +284,7 @@ const pages = {
   members: "成员目录",
   departments: "研发处",
   usage: "用量查询",
+  quotas: "额度调整",
   accounts: "账户管理",
   profile: "个人设置",
 };
@@ -308,9 +311,11 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   const canManage = user.capabilities.includes("P4");
   const canRead = user.capabilities.includes("P3");
   const canQuery = user.capabilities.includes("P2");
+  const canAdjust = user.capabilities.includes("P5");
   const page =
     !canRead ||
     (selectedPage === "usage" && !canQuery) ||
+    (selectedPage === "quotas" && !canAdjust) ||
     (selectedPage === "departments" && !user.canManageDepartments) ||
     (selectedPage === "accounts" && !canManage)
       ? "profile"
@@ -373,6 +378,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
         <nav>
           {canRead && nav("members", <Users />)}
           {canQuery && nav("usage", <CalendarRange />)}
+          {canAdjust && nav("quotas", <Gauge />)}
           {user.canManageDepartments && nav("departments", <Building2 />)}
           {canManage && nav("accounts", <ShieldCheck />)}
           {nav("profile", <UserRound />)}
@@ -416,6 +422,8 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
             <Personal profile={user} signOut={signOut} />
           ) : page === "usage" ? (
             <Usage profile={user} onSample={reportSample} />
+          ) : page === "quotas" ? (
+            <Quotas onSample={reportSample} />
           ) : page === "departments" ? (
             <Departments onSample={reportSample} />
           ) : page === "members" || canManage ? (

@@ -26,7 +26,15 @@ let csrf = "";
 export async function request<
   T,
   M = T extends unknown[] ? Schema["ListMeta"] : Record<string, number>,
->(path: string, method = "GET", body?: object): Promise<Reply<T, M>> {
+>(
+  path: string,
+  method = "GET",
+  body?: object,
+  options?: {
+    headers: Record<string, string>;
+    status: number;
+  },
+): Promise<Reply<T, M>> {
   const response = await fetch("/api/v1/" + path, {
     method,
     mode: "same-origin",
@@ -36,7 +44,11 @@ export async function request<
     headers:
       method === "GET"
         ? {}
-        : { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        : {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrf,
+            ...options?.headers,
+          },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (
@@ -61,7 +73,11 @@ export async function request<
       result.error.memberIds ?? [],
     );
   }
-  if (response.status !== 200 || !result.requestId || !("data" in result))
+  if (
+    response.status !== (options?.status ?? 200) ||
+    !result.requestId ||
+    !("data" in result)
+  )
     throw new Error("服务响应异常，请稍后重试。");
   return result;
 }

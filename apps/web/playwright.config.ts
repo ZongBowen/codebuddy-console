@@ -35,5 +35,9 @@ export default defineConfig({
       " --dashboard",
     ),
     server(/测试服务地址 (?<department_url>http:\/\/127\.0\.0\.1:\d+)/),
+    server(
+      /测试服务地址 (?<quota_url>http:\/\/127\.0\.0\.1:\d+)/,
+      " --dashboard",
+    ),
   ],
 });

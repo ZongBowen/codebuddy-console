@@ -227,3 +227,27 @@ P2。复核整份成功报表后按原归属筛选，汇总所选范围，按用
 P2。读取当前限额前后均核对权限。仅确认同一当前周期时提供利用率与剩余量。
 
 响应状态码 200、401、403、404、422、429、503
+
+## 生成调额预览
+
+`POST /api/v1/quota-previews` · `create_quota_preview_api_v1_quota_previews_post`
+
+P5。按成员或研发处固定逐人原值、绝对目标和当前周期。仅 ready 项参与确认。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 读取本人调额预览
+
+`GET /api/v1/quota-previews/{id}` · `read_quota_preview_api_v1_quota_previews__id__get`
+
+P5。仅本人可重开已保存的预览，不重新采样或延长有效期。
+
+响应状态码 200、401、403、404、409、422、429、503
+
+## 确认调额并入队
+
+`POST /api/v1/quota-operations` · `confirm_quota_api_v1_quota_operations_post`
+
+P5。只接受本人预览 ID 和唯一幂等键。同键同请求返回原任务，不延长排队时限。
+
+响应状态码 202、401、403、404、409、422、429、503

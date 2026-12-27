@@ -122,6 +122,7 @@ async def test_startup_passes_configured_usage_profile(
     monkeypatch.setenv("CODEBUDDY_ENTERPRISE_FILE", str(config_path))
     monkeypatch.setenv("CODEBUDDY_PUBLIC_ORIGIN", "https://console.example.com")
     monkeypatch.setenv("CODEBUDDY_USAGE_PROFILE", "e1-20261215")
+    monkeypatch.setenv("CODEBUDDY_INTEGRATION_VERSION", "demo-2")
     captured: dict[str, object] = {}
 
     @asynccontextmanager
@@ -135,6 +136,7 @@ async def test_startup_passes_configured_usage_profile(
         assert state is not None
         assert captured["config"] == config_path
         assert captured["profile"] == get_profile("e1-20261215")
+        assert state["auth"].integration_version == "demo-2"
 
 
 @pytest.mark.anyio

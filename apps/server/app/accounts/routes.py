@@ -1,5 +1,6 @@
 import secrets
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Cookie, Depends, Header, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -43,7 +44,7 @@ router = APIRouter(
 )
 
 
-async def failure(_: Request, error: Exception) -> JSONResponse:
+async def failure(request: Request, error: Exception) -> JSONResponse:
     if isinstance(error, Denied):
         status, code, message = error.status, error.code, str(error)
     elif isinstance(error, RequestValidationError):
@@ -57,7 +58,8 @@ async def failure(_: Request, error: Exception) -> JSONResponse:
     problem = Problem(code=code, message=message, retryable=status in (429, 503))
     if isinstance(error, Denied):
         problem.memberIds = error.member_ids
-    body = Failure(error=problem)
+    # 调额确认可能在返回业务冲突前已提交超时审计，沿用该请求的服务端 ID。
+    body = Failure(error=problem, requestId=getattr(request.state, "request_id", None) or uuid4())
     return JSONResponse(
         body.model_dump(mode="json", exclude_none=True),
         status,

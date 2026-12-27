@@ -2,7 +2,7 @@
 title: CodeBuddy 上游接入与联调
 status: proposed
 owner: 接入维护者
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-26"
 source_of_truth: "https://www.codebuddy.cn/apiDocs/api.yaml"
 ---
 
@@ -95,6 +95,8 @@ M0-02 的初读遇到超时、429 或 5xx 时，丢弃本轮并从首页最多�
 成员用量汇总和限额查询接口的 `pageSize` 上限均为 500。客户端建议初始每批读取 500 个 UUID、写入 20 个 UUID，实际批量按联调结果配置。公开定义中调额的 20 个限制针对 `userNames`。UUID 分批后仍须处理完整分页，`totalCount` 按有效用户数核对，另对无效名单和未返回成员对账。
 
 [M0-03 读取服务](../../apps/server/app/usage/reader.py)按 `userIds` 去重分批，空集合不请求。每批从第 1 页起核对页号、页大小、总数和 UUID。`invalidUserIds` 跨页去重，目标中另有未返回者单列。截断页保留已核实的成员并记录失败页。页号或页大小错误、总数漂移、批外 UUID 或重复时停止本批。即使分页参数异常，也先撤回本批前页中已发现冲突的用量和限额。每批记录采样起止、各页最终请求 ID 和脱敏错误。
+
+[调额预览](../product/workflows/quota-adjustment.md#预览和确认)单独核对无效声明。HTTP 200 且业务码为 0 时，即使其他字段导致整页校验失败，仍逐项解析 `invalidUserIds` 数组中的 UUID。仅匹配当前请求批次，忽略无法解析的项。错误只传递批内位置，读取服务据此排除调额目标并撤回冲突读数。该页仍记为失败，不能据此补零或确认用量。
 
 C3 只认非负 JSON 数值，直接按十进制解析 `totalUsed`。缺字段、空值、超出上游 `double` 指数范围的值均无效。合计与人均按实际数位扩展精度，显示时再按[精度约定](../data/schema.md#时间与精度)统一舍入。汇总接口最早可查日期待联调。[取消坐席后的历史读取](#e1-取消坐席后的历史用量)已取得正用量样本。
 

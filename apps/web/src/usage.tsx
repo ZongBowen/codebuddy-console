@@ -12,6 +12,7 @@ import {
 import type { ApiError, Profile } from "./api/accounts";
 import { departments, directory } from "./api/departments";
 import * as api from "./api/usage";
+import { useQuotaCycles } from "./use-quota-cycles";
 import { Dashboard } from "./dashboard";
 import { time } from "./usage-format";
 import { Feedback, useAction, value } from "./feedback";
@@ -77,11 +78,7 @@ export function Usage({
   onSample: (time?: string) => void;
 }) {
   const enterprise = profile.scope === "enterprise";
-  const cycles = useQuery({
-    queryKey: ["quota-cycles"],
-    queryFn: api.cycles,
-    refetchOnWindowFocus: false,
-  });
+  const cycles = useQuotaCycles();
   const groups = useQuery({
     queryKey: ["usage-groups"],
     queryFn: departments,
@@ -148,7 +145,6 @@ export function Usage({
   const recheckError = fallback ? view.denied || previous.error : null;
   const options = cycles.data?.data;
   const current = cycles.isError ? undefined : api.currentCycle(options);
-  const endExclusive = current?.endExclusive;
   // 到期复核尚未返回时，旧详情中的利用率和剩余量已经失效。
   const currentCycleId =
     cycles.fetchStatus === "idle" &&
@@ -157,27 +153,6 @@ export function Usage({
       ? current.id
       : undefined;
   const { refetch } = cycles;
-  useEffect(() => {
-    if (!endExclusive) return;
-    const end = Date.parse(endExclusive);
-    let timer: number;
-    function check() {
-      window.clearTimeout(timer);
-      const remaining = end - Date.now();
-      if (remaining <= 0) {
-        void refetch({ cancelRefetch: false });
-      } else {
-        // 月周期可能超过浏览器单次定时器的上限。
-        timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
-      }
-    }
-    check();
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [endExclusive, refetch]);
 
   const cycleSample = cycles.data?.meta?.sampledAt;
   const groupSample = groups.data?.meta.sampledAt;

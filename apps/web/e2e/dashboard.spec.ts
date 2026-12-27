@@ -81,6 +81,7 @@ test("A16–A17 四人对账、按组下钻、刷新失败、限额重读与调�
   await button(page, "确认开通").click();
   await setPassword(reader, await handoff(page, email), email, password);
   await login(reader, email, password);
+  await expect(button(reader, "额度调整")).toHaveCount(0);
 
   await start(page);
   await expect(page.locator(".usage-metrics dd")).toHaveText([

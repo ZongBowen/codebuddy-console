@@ -6,7 +6,7 @@ from itertools import batched
 from typing import Literal
 from uuid import UUID
 
-from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError
+from app.integrations.codebuddy.client import CodeBuddyClient, CodeBuddyError, InvalidQueryPage
 from app.integrations.codebuddy.usage import CycleData, MemberReading, QueryPage, TimeWindow
 
 
@@ -53,6 +53,8 @@ class MemberReport:
     items: dict[UUID, MemberReading] = field(default_factory=dict)
     invalid_ids: set[UUID] = field(default_factory=set)
     batches: list[BatchRead] = field(default_factory=list)
+    # 调额不能忽略异常页中的无效声明。invalid_ids 仍只统计通过对账的无效名单。
+    reported_invalid_ids: set[UUID] = field(default_factory=set)
 
     @property
     def missing_ids(self) -> set[UUID]:
@@ -194,6 +196,11 @@ class UsageReader:
                 )
                 self._merge(report, targets, page, number, total, request_id)
             except CodeBuddyError as exc:
+                if isinstance(exc, InvalidQueryPage):
+                    for position in exc.invalid_positions:
+                        uid = batch[position]
+                        report.reported_invalid_ids.add(uid)
+                        report.items.pop(uid, None)
                 requests.append(exc.request_id)
                 return BatchRead(
                     batch, started, self._clock(), tuple(requests), str(exc), exc.stop_batches
@@ -214,6 +221,7 @@ class UsageReader:
     ) -> None:
         rows = {item.user_id: item for item in page.items}
         invalid = set(page.invalid_user_ids)
+        report.reported_invalid_ids.update(targets & invalid)
 
         # 先撤回本批次前页的冲突值，分页参数或总数异常时也不能保留它们。
         prior = targets & report.items.keys()

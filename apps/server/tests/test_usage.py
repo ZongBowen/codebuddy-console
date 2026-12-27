@@ -414,6 +414,7 @@ async def test_bad_pagination_revokes_conflicting_values(
             report = await service.limits(USERS)
             assert report.items[B].cycle_limit == MemberLimit("limited", 2)
         assert report.items.keys() == {B} and report.missing_ids == {A, C, D}
+        assert report.reported_invalid_ids == ({A} if invalid else set())
         assert report.batches[0].failed_page == 2
 
 
@@ -428,6 +429,7 @@ async def test_later_batch_can_succeed_after_bad_page(setup: Setup) -> None:
     result = await reader(setup, batch=2, size=1).usage(USERS, WINDOW)
     assert result.status == "partial" and result.verified == {D: 3}
     assert result.report.invalid_ids == {C} and result.report.missing_ids == {A, B}
+    assert result.report.reported_invalid_ids == {B, C}
     assert [batch.failed_page for batch in result.report.batches] == [1, None]
     assert [payload["pageNum"] for _, payload in remote.calls] == [1, 1]
 
@@ -595,3 +597,25 @@ async def test_no_fallback_or_sensitive_diagnostics(setup: Setup, response: http
     assert len(remote.calls) == 1 and remote.calls[0][0] == "members/limit-query"
     assert not report.pages_complete and not report.items
     assert "不应记录" not in repr(report) and remote.token.get_secret_value() not in repr(report)
+
+
+async def test_invalid_page_excludes_only_explicit_batch_members(setup: Setup) -> None:
+    _, remote = setup
+    remote.queue.extend(
+        [
+            page(row(A, totalUsed=5), pageSize=1, totalCount=2),
+            page(
+                pageNum=2,
+                pageSize=1,
+                totalCount=-1,
+                invalidUserIds=["malformed", None, str(A), str(C), str(A)],
+            ),
+            page(row(C, totalUsed=1), pageSize=1, totalCount=1),
+        ]
+    )
+    result = await reader(setup, batch=2, size=1).usage(USERS, WINDOW)
+    assert result.report.reported_invalid_ids == {A}
+    assert not result.report.invalid_ids and result.report.missing_ids == {A, B, D}
+    assert result.verified == {C: 1} and result.status == "partial"
+    assert result.report.batches[0].failed_page == 2
+    assert str(A) not in str(result.report.batches[0].error)

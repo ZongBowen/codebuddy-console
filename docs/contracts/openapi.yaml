@@ -2229,6 +2229,257 @@ paths:
               schema:
                 $ref: '#/components/schemas/Failure'
           description: Service Unavailable
+  /api/v1/quota-previews:
+    post:
+      summary: 生成调额预览
+      description: P5。按成员或研发处固定逐人原值、绝对目标和当前周期。仅 ready 项参与确认。
+      operationId: create_quota_preview_api_v1_quota_previews_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/LimitedPreview'
+              - $ref: '#/components/schemas/UnlimitedPreview'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaPreviewInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-previews/{id}:
+    get:
+      summary: 读取本人调额预览
+      description: P5。仅本人可重开已保存的预览，不重新采样或延长有效期。
+      operationId: read_quota_preview_api_v1_quota_previews__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Id
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaPreviewInfo_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/quota-operations:
+    post:
+      summary: 确认调额并入队
+      description: P5。只接受本人预览 ID 和唯一幂等键。同键同请求返回原任务，不延长排队时限。
+      operationId: confirm_quota_api_v1_quota_operations_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
+          title: Idempotency-Key
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmQuota'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_QuotaReceipt_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
 components:
   schemas:
     AccountInfo:
@@ -2362,6 +2613,18 @@ components:
       required:
       - changedCount
       title: Changes
+    ConfirmQuota:
+      properties:
+        previewId:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Previewid
+      additionalProperties: false
+      type: object
+      required:
+      - previewId
+      title: ConfirmQuota
     CustomQuery:
       properties:
         departmentId:
@@ -2704,6 +2967,47 @@ components:
       required:
       - id
       title: Identity
+    LimitedPreview:
+      properties:
+        memberIds:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9.223372036854776e+18
+              exclusiveMinimum: 0.0
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Memberids
+        departmentId:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Departmentid
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Reason
+        limitType:
+          type: string
+          const: limited
+          title: Limittype
+        newLimit:
+          type: integer
+          maximum: 999999999.0
+          minimum: 1.0
+          title: Newlimit
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      - limitType
+      - newLimit
+      title: LimitedPreview
     ListMeta:
       properties:
         total:
@@ -2963,6 +3267,78 @@ components:
       - purpose
       - token
       title: Preview
+    PreviewItem:
+      properties:
+        memberId:
+          type: integer
+          title: Memberid
+        userId:
+          type: string
+          title: Userid
+        name:
+          type: string
+          title: Name
+        oldLimitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          - unknown
+          title: Oldlimittype
+        oldLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Oldlimit
+        limitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          title: Limittype
+        newLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Newlimit
+        difference:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Difference
+        totalUsed:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Totalused
+        observedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Observedat
+        status:
+          type: string
+          enum:
+          - ready
+          - unchanged
+          - invalid
+          - unknown
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - memberId
+      - userId
+      - name
+      - oldLimitType
+      - oldLimit
+      - limitType
+      - newLimit
+      - difference
+      - totalUsed
+      - observedAt
+      - status
+      title: PreviewItem
     Problem:
       properties:
         code:
@@ -3161,6 +3537,114 @@ components:
       - targets
       - status
       title: QueryScope
+    QuotaPreviewInfo:
+      properties:
+        id:
+          type: integer
+          title: Id
+        departmentId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Departmentid
+        reason:
+          type: string
+          title: Reason
+        cycleId:
+          type: integer
+          title: Cycleid
+        cycleType:
+          type: string
+          title: Cycletype
+        startAt:
+          type: string
+          title: Startat
+        endExclusive:
+          type: string
+          title: Endexclusive
+        createdAt:
+          type: string
+          title: Createdat
+        expiresAt:
+          type: string
+          title: Expiresat
+        limitType:
+          type: string
+          enum:
+          - limited
+          - unlimited
+          title: Limittype
+        newLimit:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Newlimit
+        items:
+          items:
+            $ref: '#/components/schemas/PreviewItem'
+          type: array
+          title: Items
+        readyCount:
+          type: integer
+          title: Readycount
+        operationId:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Operationid
+        canConfirm:
+          type: boolean
+          title: Canconfirm
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - departmentId
+      - reason
+      - cycleId
+      - cycleType
+      - startAt
+      - endExclusive
+      - createdAt
+      - expiresAt
+      - limitType
+      - newLimit
+      - items
+      - readyCount
+      - operationId
+      - canConfirm
+      title: QuotaPreviewInfo
+    QuotaReceipt:
+      properties:
+        operationId:
+          type: integer
+          title: Operationid
+        status:
+          type: string
+          enum:
+          - queued
+          - expired
+          - running
+          - verifying
+          - needs_review
+          - succeeded
+          - partial
+          - failed
+          title: Status
+        confirmedAt:
+          type: string
+          title: Confirmedat
+        queueDeadline:
+          type: string
+          title: Queuedeadline
+      additionalProperties: false
+      type: object
+      required:
+      - operationId
+      - status
+      - confirmedAt
+      - queueDeadline
+      title: QuotaReceipt
     RankedMember:
       properties:
         memberId:
@@ -3311,6 +3795,42 @@ components:
       required:
       - data
       title: Reply[Profile]
+    Reply_QuotaPreviewInfo_:
+      properties:
+        data:
+          $ref: '#/components/schemas/QuotaPreviewInfo'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[QuotaPreviewInfo]
+    Reply_QuotaReceipt_:
+      properties:
+        data:
+          $ref: '#/components/schemas/QuotaReceipt'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[QuotaReceipt]
     Reply_SessionInfo_:
       properties:
         data:
@@ -3431,6 +3951,41 @@ components:
       - departmentId
       - reason
       title: Transfer
+    UnlimitedPreview:
+      properties:
+        memberIds:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9.223372036854776e+18
+              exclusiveMinimum: 0.0
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Memberids
+        departmentId:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Departmentid
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Reason
+        limitType:
+          type: string
+          const: unlimited
+          title: Limittype
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      - limitType
+      title: UnlimitedPreview
     UsageMeta:
       properties:
         sampledAt:

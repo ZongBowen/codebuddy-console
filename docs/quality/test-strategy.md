@@ -2,7 +2,7 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -36,6 +36,8 @@ source_of_truth: "../product/scope.md"
 升级回归将旧版仅入队的记录和显式授权后创建的任务分开。测试启动默认停写、原键重放、已发批次核实、意图提交时恰好跨期和人工结束使旧预览失效。模拟离开成员的限额占位值、可信行与缺失行混合的截断响应及持续 429，逐人核对观测、占用与最早请求时间。
 
 [首次确认和限流回归](../../apps/server/tests/test_quota_execution.py)用原仅入队请求模拟升级前打开的标签页。记录首次提交、同键重放、25 秒退避期间重启、尚未生成批次的写前复读失败及不同任务间的写接口限流。带数据库升级后用 `EXPLAIN QUERY PLAN` 核对审计索引及排序。[接口与文档测试](../../apps/server/tests/test_web.py)从 Alembic 读取迁移头并检查开发指南中的迁移输出和启动日志示例。
+
+[M3-03 联调模拟](../architecture/development.md#m3-03-企业联调)先检查 C4 只读模式的请求路径和每批名单。在一路响应中互换两人的限额，确保有限与不限量人数相同仍能检出逐人差异。C5 用固定时钟模拟同批成员先后达到目标，按不同原值重新预览确认恢复。恢复前有外部变更时验证不会覆盖新值，恢复响应丢失时检查只读回查、占用与审计。真实环境结果单列在 [C4–C5](../contracts/codebuddy-integration.md#企业联调记录)。
 
 ## 权限回归
 

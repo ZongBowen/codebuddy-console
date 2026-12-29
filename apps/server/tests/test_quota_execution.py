@@ -127,6 +127,119 @@ async def drain(owner: Browser) -> None:
     pytest.fail("未在预期步数内完成")
 
 
+async def restore(owner: Browser, members: list[int], original: int | None) -> int:
+    """M3-03 模拟超管另行确认恢复。只接受仍显示本次临时值的预览。"""
+    body = {"memberIds": members, "reason": "联调恢复原限额", "limitType": "unlimited"}
+    if original is not None:
+        body.update(limitType="limited", newLimit=original)
+    result = await owner.http.post(PREVIEWS, json=body)
+    assert result.status_code == 200
+    data = result.json()["data"]
+    assert [item["memberId"] for item in data["items"]] == members
+    assert all(item["status"] == "ready" and item["oldLimit"] == 50 for item in data["items"])
+    receipt = await confirm(owner, data["id"], str(uuid4()))
+    assert receipt.status_code == 202
+    return receipt.json()["data"]["operationId"]
+
+
+async def test_c5_delayed_visibility_and_restore_per_member(
+    owner: Browser, upstream: Writer
+) -> None:
+    """有限、E1 的 -1 和显式 null 在不同回查轮次达到目标，恢复按原值分组。"""
+    members = [2, 6, 7]
+    oid = await enqueue(owner, members)
+    started = upstream.directory.now
+    assert await executor.run_one(owner.auth)
+    assert upstream.writes == [
+        {
+            "userIds": [str(UUID(int=i)) for i in members],
+            "cycleType": "monthly",
+            "limitType": "limited",
+            "newLimit": 50,
+        }
+    ]
+    # 写接口报告影响 3 人，独立限额读取暂时仍能看到两人的旧值。
+    upstream.limits.update({6: {"cycleLimit": -1}, 7: {"cycleLimit": None}})
+    upstream.targets.clear()
+    await drain(owner)
+    for seconds, member in [(2, 6), (7, 7)]:
+        upstream.directory.now = started + timedelta(seconds=seconds)
+        upstream.limits[member] = {"cycleLimit": 50}
+        await drain(owner)
+    assert upstream.targets == [2, 6, 7, 6, 7, 7]
+    detail = (await owner.http.get(f"{OPERATIONS}/{oid}")).json()["data"]
+    assert detail["status"] == "succeeded"
+    assert [(r["oldLimitType"], r["oldLimit"]) for r in detail["items"]] == [
+        ("limited", 100),
+        ("unlimited", None),
+        ("unlimited", None),
+    ]
+    (batch,) = detail["batches"]
+    assert batch["affectedCount"] == 3 and batch["upstreamId"] == "update-1"
+    assert batch["finishedAt"] == timestamp(started)
+    checks = [a for a in detail["audit"] if a["action"] == "verify"]
+    assert len({a["requestId"] for a in checks}) == 3
+    for check, member, seconds in zip(checks, members, [0, 2, 7], strict=True):
+        evidence = check["evidence"]
+        assert evidence["upstreamIds"] == ["limit-query"]
+        (target,) = [o for o in evidence["observations"] if o["difference"] == "target"]
+        assert (target["memberId"], target["limit"]) == (member, 50)
+        assert target["observedAt"] == timestamp(started + timedelta(seconds=seconds))
+
+    finite = await restore(owner, [2], 100)
+    unlimited = await restore(owner, [6, 7], None)
+    await drain(owner)
+    assert len(upstream.writes) == 3
+    assert upstream.writes[1]["newLimit"] == 100 and "newLimit" not in upstream.writes[2]
+    for job, ids, kind, value in [
+        (finite, [2], "limited", 100),
+        (unlimited, [6, 7], "unlimited", None),
+    ]:
+        restored = (await owner.http.get(f"{OPERATIONS}/{job}")).json()["data"]
+        assert restored["status"] == "succeeded" and restored["previewId"] != detail["previewId"]
+        assert restored["batches"][0]["affectedCount"] == len(ids)
+        observed = restored["audit"][-1]["evidence"]["observations"]
+        assert [(o["memberId"], o["limitType"], o["limit"]) for o in observed] == [
+            (mid, kind, value) for mid in ids
+        ]
+        for mid in ids:
+            current = (await owner.http.get(f"members/{mid}")).json()["data"]
+            assert (current["limitKind"], current["currentLimit"]) == (kind, value)
+
+
+@pytest.mark.parametrize("failure", ["conflict", "disconnect", "other"])
+async def test_c5_restore_never_overwrites_or_retries(
+    owner: Browser, upstream: Writer, failure: str
+) -> None:
+    await enqueue(owner)
+    await drain(owner)
+    oid = await restore(owner, [2], 100)
+    if failure == "conflict":
+        upstream.limits[2] = {"cycleLimit": 73}
+    else:
+        upstream.failure = "disconnect"
+    assert await executor.run_one(owner.auth)
+    if failure == "other":
+        upstream.limits[2] = {"cycleLimit": 73}
+    for delay in (state.OBSERVATION_WINDOW, *state.RECHECK_DELAYS):
+        upstream.directory.now += delay
+        await drain(owner)
+    detail = (await owner.http.get(f"{OPERATIONS}/{oid}")).json()["data"]
+    (item,) = detail["items"]
+    if failure == "conflict":
+        assert item["status"] == "conflict" and len(upstream.writes) == 1
+    else:
+        assert len(upstream.writes) == 2
+        (batch,) = detail["batches"]
+        assert batch["error"] and batch["affectedCount"] is None
+        if failure == "disconnect":
+            assert item["status"] == "verified" and batch["attempts"] == 1
+        else:
+            assert item["status"] == "needs_review" and item["releasedAt"] is None
+            assert batch["attempts"] == 3
+    assert upstream.limits[2]["cycleLimit"] == (100 if failure == "disconnect" else 73)
+
+
 async def test_conflict_and_verified(owner: Browser, upstream: Writer) -> None:
     oid = await enqueue(owner, [2, 3, 4, 6, 7, 8, 9])
     upstream.limits[2] = {"cycleLimit": 200}

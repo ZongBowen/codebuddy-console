@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Literal
@@ -106,6 +106,8 @@ class CycleData(BaseModel):
 class MemberLimit:
     kind: Literal["limited", "unlimited", "unknown"]
     value: int | None = None
+    # C4 联调区分原始 -1 和显式 null，业务比对仍只看适配后的类型与值。
+    legacy_minus_one: bool = field(default=False, compare=False)
 
 
 def usage_amount(value: object) -> Decimal | None:
@@ -125,12 +127,19 @@ class MemberReading(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, frozen=True)
 
     user_id: UUID
+    has_name: bool = Field(default=False, validation_alias="userName", exclude=True)
     total_used: Decimal | None = None
     cycle_limit: MemberLimit = MemberLimit("unknown")
     auth_status: str | None = None
     operator_id: str | None = None
     operator: str | None = None
     operated_at: str | None = None
+
+    @field_validator("has_name", mode="before")
+    @classmethod
+    def name_present(cls, value: object) -> bool:
+        # 仅统计空姓名，限额与汇总读数不保留上游姓名。
+        return isinstance(value, str) and bool(value.strip())
 
     @field_validator("cycle_limit", mode="before")
     @classmethod
@@ -142,8 +151,9 @@ class MemberReading(BaseModel):
             if 1 <= value <= 999_999_999:
                 return MemberLimit("limited", value)
             profile = info.context
-            if value == -1 and isinstance(profile, ReadProfile) and profile.legacy_unlimited:
-                return MemberLimit("unlimited")
+            if value == -1:
+                legacy = isinstance(profile, ReadProfile) and profile.legacy_unlimited
+                return MemberLimit("unlimited" if legacy else "unknown", legacy_minus_one=True)
         return MemberLimit("unknown")
 
     @field_validator("total_used", mode="before")

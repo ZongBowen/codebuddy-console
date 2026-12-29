@@ -2,7 +2,7 @@
 title: M3 额度和首版发布任务清单
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 source_of_truth: "spec.md"
 ---
 
@@ -90,8 +90,33 @@ source_of_truth: "spec.md"
 
 ## M3-03 企业联调
 
-- [ ] 复验 [C4](../../docs/contracts/codebuddy-integration.md#企业联调记录) 的读取路径、空值语义和回查延迟。
-- [ ] 完成模拟验证并获得明确授权后，仅针对指定测试成员执行 C5，记录原值、写入结果和恢复核实证据。未授权时保留待联调状态。
+按[联调通过条件](spec.md#m3-03-企业联调)和[联调设计](design.md#m3-03-企业联调)分别记录模拟与真实企业结果。
+
+- [x] 用模拟上游验证 C4 双路读取、空值、授权范围与输出脱敏，以及 C5 写后延迟、异常与原值恢复。
+- [x] 复验 [C4](../../docs/contracts/codebuddy-integration.md#e1-m3-03-限额读取) 的读取路径和空值语义，区分实测与模拟样本。
+- [x] 在授权写入后复验 C4 回查延迟。
+- [x] 完成模拟验证并获得明确授权后，仅针对指定测试成员执行 [C5](../../docs/contracts/codebuddy-integration.md#e1-m3-03-写入与恢复)，记录原值、写入结果和恢复核实证据。未授权时保留待联调状态。
+
+**2026-12-28 本地模拟**
+
+- [只读联调](../../apps/server/tests/test_check_codebuddy.py)、[用量与限额](../../apps/server/tests/test_usage.py)和[明细回归](../../apps/server/tests/test_usage_details.py)合计 194 项通过。新增 15 项 C4 用例，覆盖授权名单与全员模式、空名单零请求、空周期、分页中断、成员互换、显式 `null`、旧版 `-1`、缺字段、错误类型与脱敏。
+- [调额执行](../../apps/server/tests/test_quota_execution.py)新增 4 项 C5 用例通过。3 人同批达到临时值的观测时刻分别为模拟响应后 0、2、7 秒。按原值分两批恢复有限值和不限量，逐人重读一致。恢复写前出现第三种值时跳过，断连后仅回查，持续不明时保留占用。
+
+后端全量 pytest 532 项、[调额](../../apps/web/e2e/quotas.spec.ts)与[看板](../../apps/web/e2e/dashboard.spec.ts) Chrome Playwright 13 项通过。Ruff 格式与规则、Pyright、字节码编译、契约与类型重复生成、前端生产构建及文档链接检查通过。复现见[开发指南](../../docs/architecture/development.md#m3-03-企业联调)。未进行正式验收。
+
+**2026-12-28 企业联调**
+
+[E1 只读复验](../../docs/contracts/codebuddy-integration.md#e1-m3-03-限额读取)两轮目录各 291 人。两路限额逐人一致，289 人有限、2 人为整数 `-1`。未取得显式 `null`、缺字段和异常值样本。另按授权核对指定测试成员，姓名唯一匹配且在册启用，两路原限额相同。
+
+[E1 首轮写入与恢复](../../docs/contracts/codebuddy-integration.md#e1-m3-03-写入与恢复)仅涉及 1 名获授权测试成员。两次独立预览确认，限额 30000 → 30001 → 30000，均返回 `affectedCount=1`。首次回查均达到目标，距批次响应记录分别为 207.282 ms 和 408.221 ms。最终汇总和独立限额均为 30000，未重发。
+
+**2026-12-28 扩大核验名单**
+
+- 模拟验证。复测[只读联调](../../apps/server/tests/test_check_codebuddy.py)、[预览](../../apps/server/tests/test_quotas.py)与[执行](../../apps/server/tests/test_quota_execution.py)相关用例 31 项通过。另用临时脚本、虚构成员和模拟上游验证三组分别调整和恢复、恢复前外部改值、写后断连、影响人数不足和重名，5 组通过。
+- [E1 六人复验](../../docs/contracts/codebuddy-integration.md#e1-m3-03-六人复验)。两轮完整目录核实名单后，仅查指定 6 人，汇总和独立限额一致 6/6。
+- 获授权后按原限额分为 2、3、1 人三组，每人上调 1 并恢复。3 批调整、3 批恢复均返回准确的影响人数。各批首次回查即达到目标，距响应记录 128.063 至 447.108 ms。最终两路读数逐人恢复 6/6，未重发。
+
+M3-03 完成。更大批量、不限量写入、断连及延迟可见仅有模拟证据。未调整批量或退避参数，未进行正式验收或发布。
 
 ## M3-04 发布与恢复
 

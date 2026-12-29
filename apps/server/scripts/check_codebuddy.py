@@ -1,4 +1,4 @@
-"""M0-05 和 M2-00 部署端只读联调。仅在已授权的标准服务环境显式运行。"""
+"""M0-05、M2-00 和 M3-03 部署端只读联调。仅在已授权的标准服务环境显式运行。"""
 
 import argparse
 import asyncio
@@ -92,13 +92,7 @@ async def directory(
     return ids, refs
 
 
-async def check(
-    client: CodeBuddyClient,
-    output: CheckOutput,
-    *,
-    end_inclusive: bool,
-    clock: Callable[[], datetime],
-) -> bool:
+async def verified_directory(client: CodeBuddyClient, output: CheckOutput) -> tuple[UUID, ...]:
     try:
         first, initial_refs = await directory(client, 1, output)
     except CodeBuddyError as error:
@@ -114,7 +108,36 @@ async def check(
     output.directory_verified = True
     for scan, refs in enumerate((initial_refs, recheck_refs), start=1):
         print(f"C1 第{scan}轮各页请求={' '.join(output.request_id(rid) for rid in refs)}")
-    ids = sorted(first)
+    if not first:
+        raise CodeBuddyError("空目录，无法验证成员用量及限额")
+    return tuple(sorted(first))
+
+
+def compare_limits(summary: MemberReport, limits: MemberReport) -> int:
+    kinds = Counter(item.cycle_limit.kind for item in limits.items.values())
+    operators = sum(bool(item.operator) for item in limits.items.values())
+    times = sum(bool(item.operated_at) for item in limits.items.values())
+    matched = sum(
+        item.cycle_limit.kind != "unknown"
+        and uid in summary.items
+        and item.cycle_limit == summary.items[uid].cycle_limit
+        for uid, item in limits.items.items()
+    )
+    print(
+        f"C4 有限={kinds['limited']} 不限量={kinds['unlimited']} 未知={kinds['unknown']} "
+        f"有操作人={operators} 有操作时间={times} 两路已知且一致={matched}/{len(limits.targets)}"
+    )
+    return matched
+
+
+async def check(
+    client: CodeBuddyClient,
+    output: CheckOutput,
+    *,
+    end_inclusive: bool,
+    clock: Callable[[], datetime],
+) -> bool:
+    ids = await verified_directory(client, output)
     reader = UsageReader(client, end_inclusive=end_inclusive, clock=clock)
     cycle = await reader.cycle()
     data = cycle.data
@@ -131,9 +154,6 @@ async def check(
     else:
         start = today - DAY
         print("C2 空周期，改用自定义窗口")
-    if not ids:
-        raise CodeBuddyError("空目录，无法验证成员用量及限额")
-
     current = await reader.usage(ids, TimeWindow(start, now + DAY))
     output.summarize("C3 当前段", current.report)
     cutoff = current.window.end_exclusive
@@ -141,19 +161,7 @@ async def check(
     print(f"C3 明确零值={sum(v == 0 for v in current.verified.values())}")
     limits = await reader.limits(ids)
     output.summarize("C4 限额", limits)
-    kinds = Counter(item.cycle_limit.kind for item in limits.items.values())
-    operators = sum(bool(item.operator) for item in limits.items.values())
-    times = sum(bool(item.operated_at) for item in limits.items.values())
-    matched = sum(
-        item.cycle_limit.kind != "unknown"
-        and uid in current.report.items
-        and item.cycle_limit == current.report.items[uid].cycle_limit
-        for uid, item in limits.items.items()
-    )
-    print(
-        f"C4 有限={kinds['limited']} 不限量={kinds['unlimited']} 未知={kinds['unknown']} "
-        f"有操作人={operators} 有操作时间={times} 两路已知且一致={matched}/{len(ids)}"
-    )
+    matched = compare_limits(current.report, limits)
 
     # 用已结束的窗口比较，不受当天用量变化影响。
     boundary = min(start, today - DAY)
@@ -212,6 +220,54 @@ def read_authorized_members(path: Path) -> tuple[UUID, ...]:
     if not targets:
         raise CodeBuddyError("授权名单为空")
     return tuple(targets)
+
+
+def limit_fields(label: str, report: MemberReport) -> None:
+    counts: Counter[str] = Counter()
+    for row in report.items.values():
+        if "cycle_limit" not in row.model_fields_set:
+            counts["missing"] += 1
+        elif row.cycle_limit.legacy_minus_one:
+            counts["legacy"] += 1
+        else:
+            counts[row.cycle_limit.kind] += 1
+    print(
+        f"C4 {label} 有限={counts['limited']} 显式null={counts['unlimited']} "
+        f"整数-1={counts['legacy']} 缺字段={counts['missing']} 异常={counts['unknown']} "
+        f"姓名为空或缺失={sum(not row.has_name for row in report.items.values())}"
+    )
+
+
+async def check_limits(
+    client: CodeBuddyClient,
+    output: CheckOutput,
+    *,
+    members_file: Path | None,
+    end_inclusive: bool,
+    clock: Callable[[], datetime],
+) -> bool:
+    # 指定名单时不读全员目录，CheckOutput 也不会公开未经目录过滤的请求号。
+    if members_file is not None:
+        ids = read_authorized_members(members_file)
+    else:
+        ids = await verified_directory(client, output)
+    reader = UsageReader(client, end_inclusive=end_inclusive, clock=clock)
+    cycle = await reader.cycle()
+    window = cycle.window
+    cutoff = cycle.observed_at.replace(microsecond=0)
+    if not window or not window.start < cutoff < window.end_exclusive:
+        raise CodeBuddyError("无法核实当前周期", cycle.request_id)
+    print(f"C4 目标={len(ids)} 周期请求={output.request_id(cycle.request_id)}")
+    summary = (await reader.usage(ids, window)).report
+    output.summarize("C4 汇总", summary)
+    limit_fields("汇总", summary)
+    limits = await reader.limits(ids)
+    output.summarize("C4 独立限额", limits)
+    limit_fields("独立限额", limits)
+    matched = compare_limits(summary, limits)
+    if clock() >= window.end_exclusive:
+        raise CodeBuddyError("读取期间已跨周期")
+    return matched == len(ids)
 
 
 async def check_details(
@@ -293,6 +349,7 @@ async def run(
     config: Path,
     *,
     profile: str,
+    limits_only: bool = False,
     detail_date: str | None = None,
     members_file: Path | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -300,12 +357,16 @@ async def run(
 ) -> int:
     output = CheckOutput()
     try:
-        if profile not in PROFILES:
+        if profile not in PROFILES or (limits_only and detail_date is not None):
             raise ValueError
         rules, inclusive = PROFILES[profile]
         async with enterprise_client(config, transport=transport, profile=rules) as client:
             print(f"读取配置={profile}")
-            if detail_date is None and members_file is None:
+            if limits_only:
+                ok = await check_limits(
+                    client, output, members_file=members_file, end_inclusive=inclusive, clock=clock
+                )
+            elif detail_date is None and members_file is None:
                 ok = await check(client, output, end_inclusive=inclusive, clock=clock)
             elif detail_date is not None and members_file is not None:
                 ok = await check_details(client, detail_date, members_file, clock)
@@ -325,9 +386,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--env-file", type=Path, required=True, help="已授权企业的受控配置文件")
     parser.add_argument("--profile", choices=PROFILES, required=True)
-    parser.add_argument("--detail-date", help="仅对账 E1 已结束的北京时间整日 YYYY-MM-DD")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--detail-date", help="仅对账 E1 已结束的北京时间整日 YYYY-MM-DD")
+    mode.add_argument(
+        "--limits-only", action="store_true", help="只读复验当前周期两路限额，未指定名单时查全员"
+    )
     parser.add_argument(
-        "--members-file", type=Path, help="与 --detail-date 同用，每行一个授权 UUID"
+        "--members-file", type=Path, help="配合 --detail-date 或 --limits-only，每行一个授权 UUID"
     )
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
@@ -336,6 +401,7 @@ if __name__ == "__main__":
             run(
                 args.env_file,
                 profile=args.profile,
+                limits_only=args.limits_only,
                 detail_date=args.detail_date,
                 members_file=args.members_file,
             )

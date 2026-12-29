@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -33,6 +33,8 @@ source_of_truth: "../architecture/system-overview.md"
 
 每行一个成员 UUID，按 `8-4-4-4-12` 分组，用连字符分隔，只接受 ASCII 十六进制数字，字母可大写或小写。忽略行首尾空白，按首次出现顺序去重。允许正常的文件末尾换行。空行、纯空白行和格式错误均会中止对账，命令提示首个错误行号，不回显内容，也不请求上游。
 
+[M3-03 限额复验](../architecture/development.md#m3-03-企业联调)使用 `--limits-only`，与 `--detail-date` 互斥。可用同一格式的 `--members-file` 限定名单，提供时不读目录，省略时须有全员读取授权。该模式只读，不使用调额写入开关。
+
 [M1-01 初始化命令](deployment.md#首次部署)复用企业联调的[配置读取逻辑](../../apps/server/app/integrations/codebuddy/enterprise.py)。只读取成员，无需用量配置 `--profile`。另从环境读取 `CODEBUDDY_DATA_DIR`，写入已完成迁移的本地库。按[账户设计](../../specs/m1/design.md#账户与会话)，成员 UUID 和登录邮箱均在终端交互输入，配置文件不提供登录邮箱或角色。
 
 M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。未提供时仅开放服务状态，账户入口返回 503。启用时还须设置 `CODEBUDDY_PUBLIC_ORIGIN`，值为浏览器实际访问的 HTTPS 来源，含非默认端口，省略路径。启动和部署端交付使用同一规则规范化来源，转换主机名并省略默认端口，拒绝空端口、非数字及超出 1–65535 范围的端口。签发链接和验证 Origin 均使用规范化结果。只有在 localhost 和 127.0.0.1 开发时允许 HTTP，Cookie 仍使用 Secure。入口代理须保留 Origin，只信任已配置代理转发的客户端地址，访问日志排除查询串、请求体、Cookie 和令牌。
@@ -51,8 +53,8 @@ M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。
 | 历史用量确认时间 | `CODEBUDDY_USAGE_CONFIRMATION_TIME` 可选，格式为北京时间 `HH:MM`。M2-01 冻结配置，M2-02 按创建时刻判定历史自然日，未配置时不登记永久覆盖，无固定默认值。M2-00-09 仍暂缓 | 供应方异步链路说明和 T+1 复测作为后续排查依据。若发现延迟入账、历史读数修订或对账回溯不一致，再依据 [C3 延迟入账观察](../contracts/codebuddy-integration.md#m2-00-明细接口验证清单)重新确定确认时间和补救方式 |
 | 调额预览有效期 | 10 分钟，最迟到周期终点 | [预览服务](../../apps/server/app/quotas/previews.py)只在首次确认时限制有效期 |
 | 调额任务排队时限 | 10 分钟（已确认） | 从首次确认入队起独立计时，仅约束[尚未开始的任务](../product/workflows/quota-adjustment.md#执行时限) |
-| 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | 按企业和接入版本记录 C3、C5 结论 |
-| 回查观察窗口、退避和最大尝试次数 | [本地模拟](../../apps/server/app/quotas/state.py)成功响应后立即回查，结果未知先等 2 秒。仍未核实则分别再等 2 秒、5 秒，自动回查共至多 3 次。上游 `Retry-After` 要求等待更久时按较晚时刻调度 | 人工重新核实每次只回查一轮。接入维护者在 M3-03 依据 C4、C5 确认实际参数 |
+| 读写批量 | 见[批量策略](../contracts/codebuddy-integration.md#批量策略) | [E1 六人复验](../contracts/codebuddy-integration.md#e1-m3-03-六人复验)已核实每批 1、2、3 人的有限值写入，尚未实测上限 |
+| 回查观察窗口、退避和最大尝试次数 | [执行器](../../apps/server/app/quotas/state.py)成功响应后立即回查，结果未知先等 2 秒。仍未核实则分别再等 2 秒、5 秒，自动回查共至多 3 次。上游 `Retry-After` 要求等待更久时按较晚时刻调度 | 人工重新核实每次只回查一轮。[E1 单人实测](../contracts/codebuddy-integration.md#e1-m3-03-写入与恢复)和[六人复验](../contracts/codebuddy-integration.md#e1-m3-03-六人复验)均在首次回查时达到目标，保留立即回查。未知结果的观察窗口和后续退避仍只有模拟证据 |
 | 写锁等待和任务并发 | M0-01 每个 SQLite 连接忙等待上限为 5 秒，任务并发待测 | 后端与运维依据 M2 负载结果确认 |
 
 ## 接入配置变更

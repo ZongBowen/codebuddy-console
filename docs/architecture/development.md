@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)、[M3-01 预览与确认](#m3-01-预览与确认)和 [M3-02 执行与复核](#m3-02-执行与复核)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)、[M3-01 预览与确认](#m3-01-预览与确认)、[M3-02 执行与复核](#m3-02-执行与复核)和 [M3-03 联调模拟](#m3-03-企业联调)。业务端点仍按里程碑推进。
 
 ## 工程目录
 
@@ -224,7 +224,7 @@ uv run --directory apps/server --locked python -m scripts.check_codebuddy \
   --detail-date "$C3_DAY" --members-file "$C3_MEMBERS_FILE"
 ```
 
-两项明细参数都省略时执行 [M0-05](#m0-05-企业只读联调)，只提供一项时拒绝执行。明细模式只按名单请求这一天的 V2 明细和汇总，不读取目录、周期或限额，不连接业务库。未核对全量目录，输出中不公开请求号。
+未指定 [M3-03](#m3-03-企业联调) 的 `--limits-only` 时，两项明细参数都省略则执行 [M0-05](#m0-05-企业只读联调)，只提供一项时拒绝执行。明细模式只按名单请求这一天的 V2 明细和汇总，不读取目录、周期或限额，不连接业务库。未核对全量目录，输出中不公开请求号。
 
 按[逐人对账规则](../../specs/m2/spec.md#整日逐人对账)查看三组人数。退出码 0 表示全员可核实，金额差异仍按明细减汇总输出。非零时按失败原因检查名单、日期、分页及零值证据。向 [C3](../contracts/codebuddy-integration.md#企业联调记录)追加脱敏结论，模拟结果和企业证据分开记录。
 
@@ -299,7 +299,28 @@ pnpm --dir apps/web build
 pnpm --dir apps/web test:e2e quotas.spec.ts dashboard.spec.ts
 ```
 
-[执行与恢复测试](../../apps/server/tests/test_quota_execution.py)覆盖独立连接、按批复核、未知写入、重启与权限。子进程在模拟上游收下首批后退出，父进程用原库核实只读恢复及尾批。临时副本分别从 `0011` 和 `0013` 升至 [`0014`](../../apps/server/migrations/versions/0014_调额执行声明与企业限流.py)，检查旧任务失效、原键重放、回查等待继承和审计查询计划。模拟写入须在新预览上明确确认执行。已有执行记录时拒绝降级。[浏览器服务](../../apps/server/scripts/serve_test.py)在四人样例中按 UUID 保存模拟限额，批量场景有意遗漏一名成员。测试服务仅在四人模拟样例显式开启调额写入。正常服务默认关闭，见[部署输入](../operations/configuration.md#部署输入)。手动复核只读。真实写后可见性留待 [M3-03](../../specs/m3/tasks.md#m3-03-企业联调)。
+[执行与恢复测试](../../apps/server/tests/test_quota_execution.py)覆盖独立连接、按批复核、未知写入、重启与权限。子进程在模拟上游收下首批后退出，父进程用原库核实只读恢复及尾批。临时副本分别从 `0011` 和 `0013` 升至 [`0014`](../../apps/server/migrations/versions/0014_调额执行声明与企业限流.py)，检查旧任务失效、原键重放、回查等待继承和审计查询计划。模拟写入须在新预览上明确确认执行。已有执行记录时拒绝降级。[浏览器服务](../../apps/server/scripts/serve_test.py)在四人样例中按 UUID 保存模拟限额，批量场景有意遗漏一名成员。测试服务仅在四人模拟样例显式开启调额写入。正常服务默认关闭，见[部署输入](../operations/configuration.md#部署输入)。手动复核只读。真实写后可见性见 [M3-03](../../specs/m3/tasks.md#m3-03-企业联调)。
+
+### M3-03 企业联调
+
+从根目录运行以下检查。[C4 复验](../../apps/server/tests/test_check_codebuddy.py)使用 HTTPX 模拟服务，[C5 写入与恢复](../../apps/server/tests/test_quota_execution.py)另用临时 SQLite 和虚构成员。两者均无需企业配置。
+
+```bash
+uv run --directory apps/server --locked python -m scripts.check_codebuddy --help
+uv run --directory apps/server --locked pytest -q tests/test_check_codebuddy.py tests/test_usage.py tests/test_usage_details.py tests/test_quotas.py tests/test_quota_execution.py
+```
+
+仅在获授权的 E1 环境执行下列只读命令。按[部署输入](../operations/configuration.md#部署输入)准备受控配置和名单文件的绝对路径。名单模式只读当前周期及指定成员的两路限额，不核实在册资格，隐藏请求号。只有授权包含完整目录和全员汇总与限额时，才可省略 `--members-file`，此时从首页读两轮完整目录。
+
+```bash
+uv run --directory apps/server --locked python -m scripts.check_codebuddy \
+  --env-file "$C4_CONFIG" --profile e1-20261215 --limits-only \
+  --members-file "$C4_MEMBERS_FILE"
+```
+
+退出码 0 表示此次两路限额均完整、已知且逐人一致。显式 `null` 和整数 `-1` 分开计数，按读取配置解释。未出现的字段形态仍须单列。只读命令不执行调额，也不能测量写后延迟。
+
+C5 按[联调设计](../../specs/m3/design.md#m3-03-企业联调)取得环境、指定成员、临时目标和恢复授权。超管用 [P5](../product/roles-and-permissions.md#权限矩阵) 分别预览确认临时调整和恢复，用 P6 核对批次与审计。恢复前复读，原值已恢复时无需再写，出现第三种值时停止。响应未知时按[故障手册](../operations/incident-runbook.md#核实调额任务)只读核实。向 [C4–C5](../contracts/codebuddy-integration.md#企业联调记录)追加脱敏结果，保留未实测项。
 
 ### 后端检查与构建
 

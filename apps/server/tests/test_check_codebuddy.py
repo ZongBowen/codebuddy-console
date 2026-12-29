@@ -258,7 +258,7 @@ def test_help_without_system_timezone_database() -> None:
         text=True,
         check=True,
     )
-    assert "--profile" in result.stdout
+    assert "--profile" in result.stdout and "--limits-only" in result.stdout
 
 
 async def test_daily_profile_is_opt_in() -> None:
@@ -293,3 +293,130 @@ async def test_daily_profile_is_opt_in() -> None:
         assert upstream.batches[1:] == [IDS[:2], IDS[2:4], IDS[4:5]] * 2
         for report in (complete.report, limits):
             assert report.items[ids[0]].cycle_limit.kind == "unlimited"
+
+
+class LimitEnterprise(Enterprise):
+    """两路顺序不同。第一人的 -1 与显式 null 在 E1 等价，缺字段和字符串均未知。"""
+
+    def query(self, body: dict, usage: bool) -> dict:
+        data = super().query(body, usage)
+        if usage:
+            return data
+        rows = data["items"]
+        for row in rows:
+            if row["userId"] == IDS[0]:
+                row.update(cycleLimit=None, operator=None, operatedAt=None)
+                if self.case == "缺字段":
+                    del row["cycleLimit"]
+                if self.case == "异常":
+                    row["cycleLimit"] = "-1"
+            else:
+                row.update(userName="虚构姓名", operatedAt="2026-12-13T08:30:00+08:00")
+        if self.case == "截断":
+            rows.pop()
+        if self.case == "互换":
+            rows[0]["cycleLimit"], rows[1]["cycleLimit"] = (
+                rows[1]["cycleLimit"],
+                rows[0]["cycleLimit"],
+            )
+        rows.reverse()
+        return data
+
+
+async def check_c4(
+    upstream: Enterprise,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    members: str | None = None,
+    profile: str = "e1-20261215",
+    detail_date: str | None = None,
+) -> tuple[int, str]:
+    config = tmp_path / "test.env"
+    config.write_text(f"baseUrl={BASE_URL}\nenterpriseId=demo\napiKey={upstream.token}\n")
+    path = tmp_path / "members.txt"
+    if members is not None:
+        path.write_text(members, encoding="utf-8")
+    code = await run(
+        config,
+        profile=profile,
+        limits_only=True,
+        detail_date=detail_date,
+        members_file=path if members is not None else None,
+        transport=httpx.MockTransport(upstream),
+        clock=lambda: NOW,
+    )
+    out, err = capsys.readouterr()
+    hidden = (upstream.token, "demo", "虚构同名", "虚构姓名", "虚构操作人", "08:30:00", *IDS)
+    assert all(text not in out + err for text in hidden)
+    if members is not None:
+        assert upstream.request_id not in out + err and "members" not in upstream.calls
+    return code, out
+
+
+async def test_c4_all_members_uses_only_current_window(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    upstream = LimitEnterprise()
+    upstream.request_id = IDS[-1]
+    code, out = await check_c4(upstream, tmp_path, capsys)
+    assert code == 0 and "两路已知且一致=201/201" in out
+    assert upstream.calls == ["members"] * 4 + [
+        "usage/quota-cycle",
+        "usage/members/query",
+        "usage/members/limit-query",
+    ]
+    assert upstream.windows == [("2026-12-12T00:00:00+08:00", "2026-12-15T10:29:59+08:00")]
+    assert upstream.batches == [IDS, IDS]
+    assert "汇总 有限=200 显式null=0 整数-1=1" in out
+    assert "独立限额 有限=200 显式null=1 整数-1=0" in out
+    assert "姓名为空或缺失=1" in out and "有操作人=200 有操作时间=200" in out
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("正常", "两路已知且一致=2/2"),
+        ("默认配置", "两路已知且一致=1/2"),
+        ("互换", "两路已知且一致=0/2"),
+        ("缺字段", "缺字段=1 异常=0"),
+        ("异常", "缺字段=0 异常=1"),
+        ("缺项", "缺失=1"),
+        ("无效", "无效=1"),
+        ("截断", "本页人数不足"),
+        ("查询失败", "HTTP 403"),
+        ("空周期", "无法核实当前周期"),
+    ],
+)
+async def test_c4_authorized_list_only(
+    case: str, expected: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    upstream = LimitEnterprise(case)
+    ids = [IDS[1] if case != "无效" else str(uuid4()), IDS[0]]
+    code, out = await check_c4(
+        upstream,
+        tmp_path,
+        capsys,
+        members="\n".join([*ids, ids[0]]),
+        profile="utc-inclusive" if case == "默认配置" else "e1-20261215",
+    )
+    assert code == (0 if case == "正常" else 1)
+    assert expected in out and ids[0] not in out
+    if case == "空周期":
+        assert upstream.calls == ["usage/quota-cycle"]
+    elif case == "查询失败":
+        assert upstream.calls == ["usage/quota-cycle", "usage/members/query"]
+    else:
+        assert upstream.batches == [ids, ids]
+
+
+@pytest.mark.parametrize(
+    ("members", "date"),
+    [("", None), (f"{IDS[0]}\n无效内容", None), (IDS[0], "2026-12-12"), (None, "2026-12-12")],
+)
+async def test_c4_bad_scope_never_sends_requests(
+    members: str | None, date: str | None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    upstream = LimitEnterprise()
+    code, out = await check_c4(upstream, tmp_path, capsys, members=members, detail_date=date)
+    assert code == 1 and not upstream.calls and "无效内容" not in out

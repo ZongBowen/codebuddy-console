@@ -2,7 +2,7 @@
 title: CodeBuddy 内部控制台文档
 status: accepted
 owner: 项目维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-28"
 source_of_truth: "req-original.md"
 ---
 
@@ -15,7 +15,8 @@ source_of_truth: "req-original.md"
 - [首版范围与 M0–M3 交付计划](product/scope.md)列出 R1–R6、后续版本及待确认事项。
 - 首次开发从 [M0 规格](../specs/m0/spec.md)了解通过条件，按[技术设计](../specs/m0/design.md)和[任务清单](../specs/m0/tasks.md)实施。使用 Codex 时遵循[仓库开发指引](../AGENTS.md)。
 - [开发指南](architecture/development.md#依赖管理)记录工具链和 TypeScript 兼容方案，[部署说明](operations/deployment.md)记录 Linux、systemd 与 uv 的职责。
-- [C1–C4 只读联调](contracts/codebuddy-integration.md#e1-只读联调)已记录 E1 的实测差异和缺口。C4 写后复验与 C5 写入待 M3。
+- [C1–C4 只读联调](contracts/codebuddy-integration.md#e1-只读联调)记录 E1 的实测差异和缺口。[C4 限额读取复验](contracts/codebuddy-integration.md#e1-m3-03-限额读取)中两路限额逐人一致，未取得显式 `null` 样本。
+- [M3-03](../specs/m3/tasks.md#m3-03-企业联调)已完成 [C5 写入、C4 写后回查与原值恢复](contracts/codebuddy-integration.md#e1-m3-03-写入与恢复)。[六人复验](contracts/codebuddy-integration.md#e1-m3-03-六人复验)覆盖每批 1–3 人的有限值写入，6 人均已恢复原值。更大批量、不限量写入、断连和延迟可见仅有模拟证据。
 - [A01–A20 验收清单](quality/acceptance.md)中 A19 已延期，其余待验证。确认已发布行为时同时查阅[版本记录](product/scope.md#版本记录)。
 
 ## 按任务查找

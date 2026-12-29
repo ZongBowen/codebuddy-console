@@ -22,6 +22,7 @@ from app.directory.sync import DirectorySync
 from app.integrations.codebuddy.client import CodeBuddyError
 from app.integrations.codebuddy.enterprise import enterprise_client
 from app.integrations.codebuddy.profiles import get_profile
+from app.integrations.routes import router as integration_router
 from app.quotas import executor as quota_executor
 from app.quotas.routes import router as quota_router
 from app.usage import executor
@@ -101,6 +102,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     app.include_router(department_router)
     app.include_router(usage_router)
     app.include_router(quota_router)
+    app.include_router(integration_router)
     for error in (Denied, RequestValidationError, AccountError, CodeBuddyError, SQLAlchemyError):
         app.add_exception_handler(error, failure)
 

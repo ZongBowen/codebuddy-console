@@ -25,6 +25,8 @@ def test_offline_contract_has_only_implemented_routes(data_dir: Path) -> None:
         f"/api/v1/{path}"
         for path in (
             "health",
+            "integration",
+            "integration/test",
             "auth/csrf",
             "auth/login",
             "auth/link",
@@ -116,10 +118,11 @@ async def test_same_origin_and_api_boundaries(
         for path in (
             "/assets/missing.js",
             "/api/v1/bootstrap",
-            "/api/v1/integration",
             "/openapi.json",
         ):
             assert (await client.get(path)).status_code == 404
+        assert (await client.get("/api/v1/integration")).status_code == 503
+        assert (await client.post("/api/v1/integration/test")).status_code == 503
         assert (await client.post("/api/v1/members/sync")).status_code == 503
         assert (await client.get("/api/v1/auth/csrf")).status_code == 503
 
@@ -150,3 +153,71 @@ def test_access_log_does_not_record_search_terms() -> None:
     item = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %s", args, None)
     assert omit_search_terms(item)
     assert item.getMessage() == "client GET /api/v1/accounts 1.1 200"
+
+
+def test_baseline_checks_old_operations_and_components(tmp_path: Path) -> None:
+    from copy import deepcopy
+
+    from scripts.contracts import check_baseline
+
+    schema = create_app().openapi()
+    current = yaml.safe_dump(schema).encode()
+    baseline = tmp_path / "baseline.yaml"
+    del schema["paths"]["/api/v1/integration"]
+    baseline.write_text(yaml.safe_dump(schema))
+    check_baseline(baseline, current)
+    for change in ("missing", "required", "type", "enum"):
+        changed = deepcopy(schema)
+        profile = changed["components"]["schemas"]["Profile"]
+        if change == "missing":
+            del changed["paths"]["/api/v1/health"]["get"]
+        elif change == "required":
+            profile["required"].remove("role")
+        else:
+            profile["properties"]["role"][change] = "integer" if change == "type" else ["admin"]
+        with pytest.raises(SystemExit, match="GET /api/v1/health|schemas/Profile"):
+            check_baseline(baseline, yaml.safe_dump(changed).encode())
+
+
+def test_baseline_checks_shared_parameters_on_existing_path(tmp_path: Path) -> None:
+    from scripts.contracts import check_baseline
+
+    path = "/api/v1/health"
+    candidate: dict[str, object] = {"get": {"operationId": "getHealth"}}
+    schema = {"paths": {path: candidate}}
+    baseline = tmp_path / "baseline.yaml"
+    baseline.write_text(yaml.safe_dump(schema))
+    candidate["post"] = {"operationId": "newOperation"}
+    check_baseline(baseline, yaml.safe_dump(schema).encode())
+
+    candidate["parameters"] = [
+        {"name": "X-Required", "in": "header", "required": True, "schema": {"type": "string"}}
+    ]
+    with pytest.raises(SystemExit, match="PARAMETERS /api/v1/health"):
+        check_baseline(baseline, yaml.safe_dump(schema).encode())
+
+
+def test_baseline_checks_inherited_security_per_operation(tmp_path: Path) -> None:
+    from scripts.contracts import check_baseline
+
+    baseline = tmp_path / "baseline.yaml"
+    path = "/api/v1/health"
+    operation: dict[str, object] = {"operationId": "getHealth"}
+    schema: dict = {"paths": {path: {"get": operation, "post": {"security": []}}}}
+    baseline.write_text(yaml.safe_dump(schema))
+    schema["components"] = {
+        "securitySchemes": {"key": {"type": "apiKey", "in": "header", "name": "X-Key"}}
+    }
+    check_baseline(baseline, yaml.safe_dump(schema).encode())
+    schema["security"] = [{"key": []}]
+    with pytest.raises(SystemExit, match="GET /api/v1/health") as change:
+        check_baseline(baseline, yaml.safe_dump(schema).encode())
+    assert "POST" not in str(change.value)
+    # 明确覆盖后调用条件与旧接口相同。基线原先需要认证时，移除要求也要复核。
+    operation["security"] = []
+    check_baseline(baseline, yaml.safe_dump(schema).encode())
+    del operation["security"]
+    baseline.write_text(yaml.safe_dump(schema))
+    del schema["security"]
+    with pytest.raises(SystemExit, match="GET /api/v1/health"):
+        check_baseline(baseline, yaml.safe_dump(schema).encode())

@@ -3315,6 +3315,127 @@ paths:
               schema:
                 $ref: '#/components/schemas/Failure'
           description: Service Unavailable
+  /api/v1/integration:
+    get:
+      summary: 查看企业接入状态
+      description: P7。仅返回接入版本、读取配置、调额写入开关及最近成功的全量同步时间。
+      operationId: integration_status_api_v1_integration_get
+      parameters:
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_IntegrationStatus_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Service Unavailable
+  /api/v1/integration/test:
+    post:
+      summary: 测试企业只读连接
+      description: P7。仅读取成员首页。成功及探测失败均标明实际接入版本，不验证调额写入能力。
+      operationId: test_connection_api_v1_integration_test_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      - name: __Host-console
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: '  Host-Console'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply_ConnectionCheck_'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Forbidden
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Unprocessable Content
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ConnectionFailure'
+                - $ref: '#/components/schemas/Failure'
+                title: Response 503 Test Connection Api V1 Integration Test Post
+          description: Service Unavailable
 components:
   schemas:
     AccountInfo:
@@ -3578,6 +3699,37 @@ components:
       required:
       - previewId
       title: ConfirmQuota
+    ConnectionCheck:
+      properties:
+        integrationVersion:
+          type: string
+          title: Integrationversion
+        checkedAt:
+          type: string
+          title: Checkedat
+      additionalProperties: false
+      type: object
+      required:
+      - integrationVersion
+      - checkedAt
+      title: ConnectionCheck
+    ConnectionFailure:
+      properties:
+        error:
+          $ref: '#/components/schemas/Problem'
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+        integrationVersion:
+          type: string
+          title: Integrationversion
+      additionalProperties: false
+      type: object
+      required:
+      - error
+      - integrationVersion
+      title: ConnectionFailure
     CurrentQuota:
       properties:
         memberId:
@@ -3994,6 +4146,28 @@ components:
       required:
       - id
       title: Identity
+    IntegrationStatus:
+      properties:
+        integrationVersion:
+          type: string
+          title: Integrationversion
+        readProfile:
+          type: string
+          title: Readprofile
+        quotaWriteEnabled:
+          type: boolean
+          title: Quotawriteenabled
+        lastSyncAt:
+          type: string
+          title: Lastsyncat
+      additionalProperties: false
+      type: object
+      required:
+      - integrationVersion
+      - readProfile
+      - quotaWriteEnabled
+      - lastSyncAt
+      title: IntegrationStatus
     LimitedPreview:
       properties:
         memberIds:
@@ -5053,6 +5227,24 @@ components:
       required:
       - data
       title: Reply[Changes]
+    Reply_ConnectionCheck_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ConnectionCheck'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[ConnectionCheck]
     Reply_CurrentQuota_:
       properties:
         data:
@@ -5125,6 +5317,24 @@ components:
       required:
       - data
       title: Reply[Identity]
+    Reply_IntegrationStatus_:
+      properties:
+        data:
+          $ref: '#/components/schemas/IntegrationStatus'
+        meta:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Meta
+        requestId:
+          type: string
+          format: uuid
+          title: Requestid
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: Reply[IntegrationStatus]
     Reply_Notice_:
       properties:
         data:

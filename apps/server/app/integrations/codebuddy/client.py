@@ -115,6 +115,9 @@ class CodeBuddyClient:
                 headers={"Authorization": f"Bearer {self._token.get_secret_value()}"},
                 follow_redirects=False,
             )
+        except UnicodeEncodeError:
+            # HTTPX 构造认证头时可能在发出请求之前失败，异常中含原始头值。
+            raise CodeBuddyError("上游请求编码失败") from None
         except httpx.TimeoutException:
             raise CodeBuddyError("上游超时", retry_after=1) from None
         except httpx.HTTPError:

@@ -6,7 +6,7 @@ import multiprocessing
 import os
 import sqlite3
 from collections.abc import AsyncIterator
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -15,12 +15,13 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from conftest import ORIGIN, Browser, Directory
+from conftest import ORIGIN, OWNER, Browser, Directory
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from test_quotas import INPUT, OPERATIONS, PREVIEWS, Upstream, confirm, conflict, preview
 
+from app import main
 from app.accounts.auth import Authentication, Denied
 from app.accounts.lifecycle import timestamp
 from app.accounts.models import Account
@@ -1189,3 +1190,142 @@ async def test_upgrade_0013_preserves_wait_and_indexes_audit(
         with Session(engine) as db:
             assert db.get_one(QuotaOperation, 2).status == "succeeded"
     assert not upstream.writes
+
+
+async def test_a15_retention_after_session_and_link_cleanup(
+    owner: Browser, upstream: Writer
+) -> None:
+    """跨年清理后，按原任务读取长期证据，待复核成员仍占用且只能回查。"""
+    await owner.link(await owner.open())
+    await owner.link(1, "reset")
+    done = await enqueue(owner, [2])
+    await drain(owner)
+    upstream.skip.add(6)
+    pending = await enqueue(owner, [6])
+    await drain(owner)
+    for delay in state.RECHECK_DELAYS:
+        upstream.directory.now += delay
+        await drain(owner)
+
+    async def detail(oid: int) -> dict:
+        response = await owner.http.get(f"{OPERATIONS}/{oid}")
+        assert response.status_code == 200
+        return response.json()["data"]
+
+    async def snapshot(pid: int) -> dict:
+        response = await owner.http.get(f"{PREVIEWS}/{pid}")
+        assert response.status_code == 200
+        return response.json()["data"]
+
+    before = [await detail(oid) for oid in (done, pending)]
+    previews = [await snapshot(job["previewId"]) for job in before]
+    assert [job["status"] for job in before] == ["succeeded", "needs_review"]
+    assert before[1]["items"][0]["releasedAt"] is None
+    assert all(job["batches"] and job["audit"][-1]["action"] == "verify" for job in before)
+    with closing(sqlite3.connect(upstream.directory.path)) as db:
+        assert {r[0] for r in db.execute("SELECT purpose FROM account_tokens")} == {
+            "reset",
+            "activation",
+        }
+        assert db.execute("SELECT count(*) FROM sessions WHERE account_id=1").fetchone()[0] > 0
+        upstream.directory.now += timedelta(days=400)
+        await owner.prepare()
+        assert db.execute("SELECT count(*) FROM account_tokens").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM sessions WHERE account_id=1").fetchone()[0] == 0
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    await owner.login(OWNER)
+    assert [await detail(oid) for oid in (done, pending)] == before
+    assert [await snapshot(job["previewId"]) for job in before] == previews
+    upstream.limits[6] = {"cycleLimit": 50}
+    upstream.targets.clear()
+    assert (await owner.http.post(f"{OPERATIONS}/{pending}/reconcile")).status_code == 200
+    await drain(owner)
+    result = await detail(pending)
+    assert result["status"] == "succeeded" and result["items"][0]["releasedAt"]
+    assert result["audit"][: len(before[1]["audit"])] == before[1]["audit"]
+    assert upstream.targets == [6] and len(upstream.writes) == 2
+
+
+@asynccontextmanager
+async def release_instance(data_dir: Path, mock: Writer) -> AsyncIterator[Authentication]:
+    """走正式 lifespan，包括目录锁、启动恢复、调度和正常关停。传输始终为模拟。"""
+    from functools import partial
+
+    @asynccontextmanager
+    async def simulated(config: Path, *, profile):
+        async with httpx.AsyncClient(
+            base_url=BASE_URL, transport=httpx.MockTransport(mock)
+        ) as http:
+            yield CodeBuddyClient(http, "demo", mock.directory.token, profile=profile)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("CODEBUDDY_DATA_DIR", str(data_dir))
+        patch.setenv("CODEBUDDY_ENTERPRISE_FILE", str(data_dir / "unused.env"))
+        patch.setenv("CODEBUDDY_PUBLIC_ORIGIN", ORIGIN)
+        patch.setenv("CODEBUDDY_USAGE_PROFILE", "e1-20261215")
+        patch.setenv("CODEBUDDY_QUOTA_WRITE_ENABLED", "true")
+        patch.setattr(main, "enterprise_client", simulated)
+        patch.setattr(
+            main, "DirectorySync", partial(DirectorySync, clock=lambda: mock.directory.now)
+        )
+        async with main.lifespan(main.app) as app_state:
+            auth = app_state["auth"]
+            assert isinstance(auth, Authentication)
+            yield auth
+
+
+def stop_after_send(data_dir: Path) -> None:
+    """模拟上游已收下写请求但尚未响应，此时正常停止服务并退出子进程。"""
+    assert multiprocessing.parent_process() is not None
+
+    async def run() -> None:
+        mock = Writer(Directory(data_dir / "console.sqlite3"))
+        mock.reply.clear()
+        async with asyncio.timeout(10):
+            async with release_instance(data_dir, mock):
+                await mock.sent.wait()
+        assert len(mock.writes) == 1 and mock.limits[2] == {"cycleLimit": 50}
+
+    asyncio.run(run())
+
+
+async def test_a20_normal_restart_does_not_replay(
+    owner: Browser, upstream: Writer, tmp_path: Path
+) -> None:
+    oid = await enqueue(owner)
+    path = tmp_path / "console.sqlite3"
+    with (
+        closing(sqlite3.connect(upstream.directory.path)) as source,
+        closing(sqlite3.connect(path)) as copy,
+    ):
+        source.backup(copy)
+    child = multiprocessing.get_context("spawn").Process(target=stop_after_send, args=(tmp_path,))
+    child.start()
+    try:
+        await asyncio.to_thread(child.join, 45)
+        assert child.exitcode == 0
+    finally:
+        if child.is_alive():
+            child.terminate()
+            child.join()
+
+    mock = Writer(Directory(path))
+    mock.limits[2] = {"cycleLimit": 50}
+    async with asyncio.timeout(10):
+        async with release_instance(tmp_path, mock) as auth:
+            with Session(auth.directory.engine) as db:
+                batch = db.scalars(select(QuotaBatch)).one()
+                assert batch.error and batch.finished_at is None and not batch.attempts
+            mock.directory.now += state.OBSERVATION_WINDOW
+            # 由定时器唤醒只读回查。没有请求入口或人工调用 run_one。
+            while True:
+                with Session(auth.directory.engine) as db:
+                    if db.get_one(QuotaOperation, oid).status == "succeeded":
+                        break
+                await asyncio.sleep(0.05)
+        async with release_instance(tmp_path, mock) as auth:
+            with Session(auth.directory.engine) as db:
+                assert db.scalars(select(QuotaBatch)).one().attempts == 1
+                actions = list(db.scalars(select(QuotaAudit.action)))
+                assert actions.count("intent") == actions.count("verify") == 1
+    assert mock.targets == [2] and not mock.writes

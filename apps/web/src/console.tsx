@@ -20,6 +20,7 @@ import {
   Users,
   ShieldCheck,
   LogOut,
+  Cable,
   RotateCw,
   Search,
   CircleCheck,
@@ -31,6 +32,7 @@ import {
 import * as api from "./api/accounts";
 import { Feedback, useAction, value } from "./feedback";
 import { Departments } from "./departments";
+import { Integration } from "./integration";
 import { Usage } from "./usage";
 import { MemberQuota, QuotaJobs } from "./quota-results";
 import { Quotas } from "./quotas";
@@ -289,6 +291,7 @@ const pages = {
   quotas: "额度调整",
   jobs: "任务与审计",
   accounts: "账户管理",
+  integration: "接入状态",
   profile: "个人设置",
 };
 type Page = keyof typeof pages;
@@ -311,6 +314,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
     initialData: { data: profile, requestId: "" },
   });
   const user = me.data.data;
+  const canDiagnose = user.capabilities.includes("P7");
   const canManage = user.capabilities.includes("P4");
   const canRead = user.capabilities.includes("P3");
   const canQuery = user.capabilities.includes("P2");
@@ -318,6 +322,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
   const canAdjust = user.capabilities.includes("P5");
   const page =
     !canRead ||
+    (selectedPage === "integration" && !canDiagnose) ||
     (selectedPage === "usage" && !canQuery) ||
     (selectedPage === "jobs" && !canAudit) ||
     (selectedPage === "quotas" && !canAdjust) ||
@@ -387,6 +392,7 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
           {canAudit && nav("jobs", <ClipboardList />)}
           {user.canManageDepartments && nav("departments", <Building2 />)}
           {canManage && nav("accounts", <ShieldCheck />)}
+          {canDiagnose && nav("integration", <Cable />)}
           {nav("profile", <UserRound />)}
           <div className="who">
             <b>{user.name}</b>
@@ -426,6 +432,8 @@ function Workspace({ profile, signOut, initialNotice }: WorkspaceProps) {
           )}
           {page === "profile" ? (
             <Personal profile={user} signOut={signOut} />
+          ) : page === "integration" ? (
+            <Integration onSample={reportSample} />
           ) : page === "usage" ? (
             <Usage profile={user} onSample={reportSample} />
           ) : page === "jobs" ? (

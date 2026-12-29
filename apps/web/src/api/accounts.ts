@@ -17,6 +17,7 @@ export class ApiError extends Error {
     message: string,
     public requestId: string,
     public memberIds: number[] = [],
+    public integrationVersion?: string,
   ) {
     super(message);
   }
@@ -31,16 +32,21 @@ export async function request<
   method = "GET",
   body?: object,
   options?: {
-    headers: Record<string, string>;
-    status: number;
+    headers?: Record<string, string>;
+    status?: number;
+    signal?: AbortSignal;
   },
 ): Promise<Reply<T, M>> {
+  const timeout = AbortSignal.timeout(90000);
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
   const response = await fetch("/api/v1/" + path, {
     method,
     mode: "same-origin",
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(90000),
+    signal,
     headers:
       method === "GET"
         ? {}
@@ -55,7 +61,10 @@ export async function request<
     response.headers.get("content-type")?.split(";")[0] !== "application/json"
   )
     throw new Error("服务响应异常，请稍后重试。");
-  const result = (await response.json()) as Reply<T, M> | Schema["Failure"];
+  const result = (await response.json()) as
+    Reply<T, M> | Schema["Failure"] | Schema["ConnectionFailure"];
+  // 响应体可能在取消时已经到达，旧页面的请求不得广播身份变化。
+  signal.throwIfAborted();
   if ("error" in result) {
     if (
       result.error.code === "UNAUTHORIZED" &&
@@ -71,6 +80,7 @@ export async function request<
       result.error.message,
       result.requestId ?? "",
       result.error.memberIds ?? [],
+      "integrationVersion" in result ? result.integrationVersion : undefined,
     );
   }
   if (

@@ -2,7 +2,7 @@
 title: 数据保留与清理
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-19"
+last_reviewed: "2026-12-29"
 source_of_truth: "domain-model.md"
 ---
 
@@ -27,6 +27,8 @@ source_of_truth: "domain-model.md"
 | 账户变更记录 | 长期保留 | 清理会话与链接时保留角色、状态、邮箱变更和操作记录 |
 | 调额证据与审计 | 长期保留，待核实的相关记录禁止清理 | 核对任务、批次、观测、审计和占用之间的关联 |
 | 独立备份 | 低优先级长期目标，首版不提供 | 后续启用时按 30 天保留，参见[备份规划](../operations/backup-restore.md) |
+
+[M3-04 清理回归](../../apps/server/tests/test_quota_execution.py)在临时库同时保留已完成和待复核任务。时钟前移 400 天后由新匿名会话触发清理，重新登录后按任务 ID 核对明细、批次和全部审计。未核实占用保留至只读复核成功。边界条件另见 [M1-02](../../specs/m1/tasks.md#m1-02-过期记录清理)。
 
 ## 执行和核对
 

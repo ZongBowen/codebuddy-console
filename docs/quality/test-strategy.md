@@ -2,7 +2,7 @@
 title: 测试策略与权限回归
 status: proposed
 owner: 质量维护者
-last_reviewed: "2026-12-28"
+last_reviewed: "2026-12-29"
 source_of_truth: "../product/scope.md"
 ---
 
@@ -38,6 +38,8 @@ source_of_truth: "../product/scope.md"
 [首次确认和限流回归](../../apps/server/tests/test_quota_execution.py)用原仅入队请求模拟升级前打开的标签页。记录首次提交、同键重放、25 秒退避期间重启、尚未生成批次的写前复读失败及不同任务间的写接口限流。带数据库升级后用 `EXPLAIN QUERY PLAN` 核对审计索引及排序。[接口与文档测试](../../apps/server/tests/test_web.py)从 Alembic 读取迁移头并检查开发指南中的迁移输出和启动日志示例。
 
 [M3-03 联调模拟](../architecture/development.md#m3-03-企业联调)先检查 C4 只读模式的请求路径和每批名单。在一路响应中互换两人的限额，确保有限与不限量人数相同仍能检出逐人差异。C5 用固定时钟模拟同批成员先后达到目标，按不同原值重新预览确认恢复。恢复前有外部变更时验证不会覆盖新值，恢复响应丢失时检查只读回查、占用与审计。真实环境结果单列在 [C4–C5](../contracts/codebuddy-integration.md#企业联调记录)。
+
+[M3-04 发布检查](../architecture/development.md#m3-04-发布与恢复)用 [P7 接口测试](../../apps/server/tests/test_integration.py)和 [Chrome 测试](../../apps/web/e2e/integration.spec.ts)验证两种角色、授权前零请求、在途退出和不泄露上游响应。模拟探测中途切换版本再切回、旧会话的探测及刷新在重新登录后返回 401，核对旧结果不能显示或清除新会话。检查认证头编码失败、客户端意外异常后的授权复核和日志脱敏。[发布测试](../../apps/server/tests/test_release.py)注入迁移末步失败、索引条件变化、外键断裂及模拟凭据失效。用[调额执行测试](../../apps/server/tests/test_quota_execution.py)验证跨年清理和正常关停，再与强制退出时的回查核对。部署端重设超管沿用[原专项](../../apps/server/tests/test_reset_super_admin.py)。
 
 ## 权限回归
 
@@ -81,7 +83,7 @@ source_of_truth: "../product/scope.md"
 
 [本地检查脚本](../../scripts/check.sh)检查 [Codex 指引](../../AGENTS.md)、[项目文档](../README.md)和[规格目录](../../specs/README.md)的相对链接与标题锚点。另行核对文档元信息、样例和编号映射，确保规格中的通过条件有对应任务，任务能追溯到适用的验收或联调记录。
 
-[M0-04 本地检查](../architecture/development.md#m0-04-契约和前端构建)覆盖 A18 的基础部分。[后端测试](../../apps/server/tests/test_web.py)核对路由、生成物漂移和断链，测试缺少构建产物时的服务行为。[Vitest](../../apps/web/src/api/health.test.ts)核对同源请求、媒体类型和响应字段。[Playwright](../../apps/web/e2e/health.spec.ts)在 Chrome 中检查生产静态资源和真实本地接口，模拟同源 302 和 503，验证失败时保留上次成功记录、键盘焦点和连续重试行为。发布版兼容性比较和从发布库升级仍待验证。
+[M0-04 本地检查](../architecture/development.md#m0-04-契约和前端构建)覆盖 A18 的基础部分。[后端测试](../../apps/server/tests/test_web.py)核对路由、生成物漂移和断链，测试缺少构建产物时的服务行为。[Vitest](../../apps/web/src/api/health.test.ts)核对同源请求、媒体类型和响应字段。[Playwright](../../apps/web/e2e/health.spec.ts)在 Chrome 中检查生产静态资源和真实本地接口，模拟同源 302 和 503，验证失败时保留上次成功记录、键盘焦点和连续重试行为。[契约基线测试](../../apps/server/tests/test_web.py)检查旧路径新增公共必填参数、旧操作删除、必填项、类型、枚举及继承的认证要求变化，允许独立新增操作和未启用的认证方案。首版没有上个发布版，实际跨发布版比较和升级仍待验证。
 
 实现后使用[工程工具](../architecture/development.md#工程工具)分别验证格式、静态规则、类型与测试，前端单独运行类型检查和 Vite 构建。按[变更检查](../architecture/development.md#同一次变更需要检查什么)启用契约差异、迁移、恢复和角色测试。[C1–C5](../contracts/codebuddy-integration.md#企业联调记录)的目标环境证据与模拟测试分别记录。
 

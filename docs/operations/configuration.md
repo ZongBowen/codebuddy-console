@@ -2,7 +2,7 @@
 title: 运行配置与来源
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-28"
+last_reviewed: "2026-12-29"
 source_of_truth: "../architecture/system-overview.md"
 ---
 
@@ -59,7 +59,7 @@ M1-02 服务进程用 `CODEBUDDY_ENTERPRISE_FILE` 指定同一份受控文件。
 
 ## 接入配置变更
 
-记录新配置版本。更换受控配置并重载服务后，先通过只读检查核对企业和能力，再完整同步。使旧版本的预览和当前额度缓存失效。已保存的同企业历史用量按日期查找。核对[执行中的批次](../product/workflows/quota-adjustment.md#批次执行)和[上游适配差异](../contracts/codebuddy-integration.md#企业联调记录)后再开放写入。故障处理见[恢复手册](incident-runbook.md)。
+记录新配置版本。更换受控配置后按[接入恢复](incident-runbook.md#接入和调度恢复)执行只读检查、服务重启和完整同步。超管的[接入状态](../contracts/api-guidelines.md#企业接入诊断)显示版本、读取配置和写入开关，凭据仅由部署端维护。使旧版本的预览和当前额度缓存失效。已保存的同企业历史用量按日期查找。核对[执行中的批次](../product/workflows/quota-adjustment.md#批次执行)和[上游适配差异](../contracts/codebuddy-integration.md#企业联调记录)后再开放写入。故障处理见[恢复手册](incident-runbook.md)。
 
 ---
 

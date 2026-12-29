@@ -2,13 +2,13 @@
 title: 开发、构建与变更检查
 status: proposed
 owner: 项目维护者
-last_reviewed: "2026-12-28"
+last_reviewed: "2026-12-29"
 source_of_truth: "system-overview.md"
 ---
 
 # 开发、构建与变更检查
 
-当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)、[M3-01 预览与确认](#m3-01-预览与确认)、[M3-02 执行与复核](#m3-02-执行与复核)和 [M3-03 联调模拟](#m3-03-企业联调)。业务端点仍按里程碑推进。
+当前可在 Linux 本地验证 [M0-01 后端启动与数据库迁移](../../specs/m0/tasks.md#m0-01-后端启动与数据库迁移)、[M0-02 只读成员同步](../../specs/m0/tasks.md#m0-02-只读成员同步)、[M0-03 周期、用量和限额读取](../../specs/m0/tasks.md#m0-03-周期用量和限额读取)、[M0-04 接口契约和前端构建](../../specs/m0/tasks.md#m0-04-接口契约和前端构建)、[M1-01 初始化与开通](#m1-01-初始化与开通)、[M1-02 登录与停用](#m1-02-登录与停用)、[M1-03 研发处与调处](#m1-03-研发处与调处)、[M2-00 明细与整日对账](#m2-00-明细与整日对账)、[M2-01 时间与人员范围](#m2-01-时间与人员范围)、[M2-02 完整性与访问控制](#m2-02-完整性与访问控制)、[M2-03 看板与下钻](#m2-03-看板与下钻)、[M3-01 预览与确认](#m3-01-预览与确认)、[M3-02 执行与复核](#m3-02-执行与复核)、[M3-03 联调模拟](#m3-03-企业联调)和 [M3-04 发布与恢复](#m3-04-发布与恢复)。
 
 ## 工程目录
 
@@ -321,6 +321,26 @@ uv run --directory apps/server --locked python -m scripts.check_codebuddy \
 退出码 0 表示此次两路限额均完整、已知且逐人一致。显式 `null` 和整数 `-1` 分开计数，按读取配置解释。未出现的字段形态仍须单列。只读命令不执行调额，也不能测量写后延迟。
 
 C5 按[联调设计](../../specs/m3/design.md#m3-03-企业联调)取得环境、指定成员、临时目标和恢复授权。超管用 [P5](../product/roles-and-permissions.md#权限矩阵) 分别预览确认临时调整和恢复，用 P6 核对批次与审计。恢复前复读，原值已恢复时无需再写，出现第三种值时停止。响应未知时按[故障手册](../operations/incident-runbook.md#核实调额任务)只读核实。向 [C4–C5](../contracts/codebuddy-integration.md#企业联调记录)追加脱敏结果，保留未实测项。
+
+### M3-04 发布与恢复
+
+在仓库根目录使用[现有工具链](#工程工具)。以下命令仅用模拟上游、临时库和本机 Chrome。专项覆盖 [A15、A18、A20](../quality/acceptance.md#m3-04-发布前核对) 与 P7。
+
+```bash
+uv run --directory apps/server --locked pytest -q tests/test_integration.py tests/test_release.py tests/test_quota_execution.py tests/test_reset_super_admin.py tests/test_startup.py tests/test_web.py
+pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e integration.spec.ts dashboard.spec.ts
+```
+
+[契约检查](../../apps/server/scripts/contracts.py)的 `--check --baseline` 接受本项目生成的旧版 OpenAPI。逐项比较既有路径的公共参数、原操作及组件，删除、必填项、类型或枚举变化会以非零状态退出。旧路径首次添加公共参数也会报告差异。对每个旧操作比较其实际认证要求，操作级 `security` 优先，显式空列表表示不继承全局要求。只新增未启用的认证方案、独立操作、端点和组件允许通过。该比较也会报告描述或可选字段的改动，需人工核对兼容性。首版用 M3-03 开发提交演练，有发布版后改用上个发布版本的文件。
+
+```bash
+baseline="$(mktemp)"
+git show 56f8522:docs/contracts/openapi.yaml > "$baseline"
+bash scripts/check.sh --baseline "$baseline"
+```
+
+[本地 systemd 演练](../../scripts/drill-systemd.sh)需要运行中的用户管理器、curl 和前端构建产物。运行 `bash scripts/drill-systemd.sh`。脚本用 `uv sync --locked --no-dev` 在临时目录中安装运行依赖并创建独立数据库，迁移至当前版本后执行[只读检查](../../apps/server/scripts/check_release.py)。先用单独的临时单元模拟检查超时，确认失败后无自动重启。再用临时用户单元沿用[示例单元](../../deploy/codebuddy-console.service)的重启策略及启动超时，启动和重启前均通过 `ExecStartPre` 检查临时库。仅监听回环随机端口，核对进程更换、健康响应、首页、登录页及其 JS 和 CSS，再停服复查。未配置企业，不改动部署单元。正式发布步骤见[部署说明](../operations/deployment.md#发布)。
 
 ### 后端检查与构建
 

@@ -141,7 +141,7 @@ def verify(encoded: str | None, password: str) -> bool:
         return False
 
 
-type Permission = Literal["public", "P1", "P2", "P3:read", "P3:write", "P4", "P5", "P6"]
+type Permission = Literal["public", "P1", "P2", "P3:read", "P3:write", "P4", "P5", "P6", "P7"]
 
 
 class Authentication:
@@ -225,6 +225,8 @@ class Authentication:
                     raise Denied(403, "FORBIDDEN", "仅超级管理员可以调整额度")
                 if permission == "P6" and account.role != "super_admin":
                     raise Denied(403, "FORBIDDEN", "仅超级管理员可以查看调额任务与审计")
+                if permission == "P7" and account.role != "super_admin":
+                    raise Denied(403, "FORBIDDEN", "仅超级管理员可以查看或测试企业接入")
                 if account.role == "admin":
                     department = db.scalar(
                         select(Department)

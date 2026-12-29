@@ -2,7 +2,7 @@
 title: 控制台接口约定
 status: proposed
 owner: 后端维护者
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-29"
 source_of_truth: "../product/roles-and-permissions.md"
 ---
 
@@ -135,13 +135,20 @@ source_of_truth: "../product/roles-and-permissions.md"
 
 `queued`、`running` 和 `verifying` 表示仍在处理。仅 `needs_review` 允许复核和人工结束，其余状态返回 `409 NOT_IN_REVIEW`。逐人 `verified` 表示实际观测达到目标，`resolved` 表示人工结束且未核实。批次 `affectedCount` 为空表示未取得有效成功响应。原值冲突和未发送原因随逐人结果返回。每次写前、回查的观测见 `audit[].evidence.observations`。
 
+### 企业接入诊断
+
+[M3-04](../../specs/m3/tasks.md#m3-04-发布与恢复) 在本地契约 `0.1.0` 增加两个 P7 入口，均只允许超管。使用当前服务配置，不接受查询参数或请求体，响应禁止缓存。示例中的时间和配置为虚构值。
+
+| 方法与路径 | 成功时的 `data` 示例 | 含义 |
+| --- | --- | --- |
+| [GET /integration](api-reference.md#查看企业接入状态) | `{"integrationVersion":"demo-2","readProfile":"default","quotaWriteEnabled":false,"lastSyncAt":"2026-12-28T01:30:00.000000+00:00"}` | 最近完整目录的采样时间独立于连接测试。写入开关表示部署配置，不保证上游写入可用 |
+| [POST /integration/test](api-reference.md#测试企业只读连接) | `{"integrationVersion":"demo-2","checkedAt":"2026-12-28T01:31:00.000000+00:00"}` | 按写请求校验 Origin 和 CSRF，仅读取并校验 C1 首页，不发布目录。返回探测发起时的服务端接入版本和本地完成时间 |
+
+无有效会话返回 401，管理员或来源校验失败返回 403，多余参数返回 422。目录过期时先按[资格检查](../security/authentication.md#登录与会话)完整同步，失败返回 503 `DIRECTORY_UNAVAILABLE`。探测失败且权限复核通过时返回 503 `CONNECTION_FAILED`，响应顶层的 `integrationVersion` 为实际探测版本，`requestId` 与[脱敏日志](../operations/incident-runbook.md#接入和调度恢复)一致。其余失败仍用通用错误结构，不返回配置。没有配置企业文件时返回 503 `NOT_CONFIGURED`。公开的 [health](#已实现接口) 仅检查本地服务。
+
 ## 接口目录
 
-下表仍为设计草案。手动同步的异步任务模式尚未接入。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
-
-| 资源 | 方法与路径 | 使用约束 |
-| --- | --- | --- |
-| 接入 | `GET /integration`、`POST /integration/test` | P7，显示配置版本、能力和最近成功时间 |
+手动同步的异步任务模式仍是草案。浏览器同源访问，权限见[权限矩阵](../product/roles-and-permissions.md)。本地 ID 由后端解析到企业内对象，外部 UUID 供识别和上游调用。时间为带时区的 ISO 8601，Credits 消耗以十进制字符串返回。
 
 认证前后的会话要求见[身份认证](../security/authentication.md)。身份、权限与对象范围的检查顺序见[授权检查](../security/authorization.md)。
 

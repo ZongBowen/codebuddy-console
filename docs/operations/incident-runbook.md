@@ -2,7 +2,7 @@
 title: 故障处置手册
 status: proposed
 owner: 运维维护者
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-29"
 source_of_truth: "deployment.md"
 ---
 
@@ -22,6 +22,24 @@ source_of_truth: "deployment.md"
 | 唯一超管忘密、离职或换人 | 核实授权和企业接入，停服执行[重新设置命令](deployment.md#部署端交付与恢复)，每次输入目标 UUID、邮箱和两次新密码。启动服务后复核直接登录、换人后原账户停用、双方旧会话和链接失效及审计。失败时核对目录是否完整发布、成员资格和邮箱占用，已确认的上游撤权仍有效 |
 | 任务积压或频繁写锁等待 | 检查检查点、外部延迟和写事务耗时，降低非紧急任务并发，保留调额核实和成员同步能力 |
 | 远端调额结果未知 | 按[中断与复核](../product/workflows/quota-adjustment.md#中断与复核)恢复，展示成员级待办，禁止用恢复数据库代替远程核实 |
+
+## 接入和调度恢复
+
+1. 暂停新任务并保持调额写入关闭。先用 `systemctl status codebuddy-console.service` 核对服务进程，再查本地健康响应。公开健康接口成功仅代表本地接口可响应。迁移失败时停服检查当前版本、约束和数据完整性，保留现场，在修复原因后按[发布步骤](deployment.md#发布)重新检查。禁止用重启反复尝试升级。若启动检查超时，用 `systemctl show codebuddy-console.service -p Result -p NRestarts -p Restart` 核对失败原因和重启策略。保持停写，在停服状态下复查完整性和[检查耗时](deployment.md#单实例服务单元)。确认问题已解决且调额写入关闭后再人工启动。
+2. 尚有有效目录且超管可登录时，用 [P7](../contracts/api-guidelines.md#企业接入诊断) 核对配置并测试连接。若返回 `CONNECTION_FAILED`，按本地请求 ID 核实部署配置、凭据状态与网络。若目录已过期且同步失败，登录及业务入口会返回 `DIRECTORY_UNAVAILABLE`。此时从部署端恢复，不能跳过成员资格检查。
+3. 停服后更新受控企业文件和接入版本，核对企业标识。在授权范围内按[部署端只读检查](../architecture/development.md#m3-03-企业联调)复验连接。重启服务，目录过期时登录会触发完整同步。目录仍有效时由超管手动同步。核对全量轮次、撤权情况和当前登录身份。忘密或换人按[超管重设步骤](deployment.md#部署端交付与恢复)另行处理。
+4. 调度中断后核对用量查询和调额任务原 ID。中断的采集整次重查。已登记发送意图但没有响应的成员只能按观察窗口回查，核对批次、占用、审计与上游读数。不要用重新确认或再次调额探测执行结果。按[任务恢复规则](../architecture/runtime-flows.md#中断后如何继续)处理剩余项，确认授权后再恢复调额写入。
+
+遇到 `CONNECTION_FAILED` 时，核对页面接入版本，用本地请求 ID 在服务日志中定位同一次探测。例如将 `REQUEST_ID` 设为页面显示的请求号，执行 `journalctl -u codebuddy-console.service --grep="request_id=$REQUEST_ID "`。根据 `category` 处理。配置轮换后需重新测试。
+
+| 日志分类 | 核实事项 |
+| --- | --- |
+| `invalid_header` | 认证头编码失败。通过受控渠道核对凭据是否含误粘贴的非 ASCII 空格等字符，禁止复制原值到日志或报告 |
+| `authentication`、`forbidden` | 分别对应上游 401 和 403，核对凭据有效性和成员读取权限 |
+| `timeout`、`network`、`rate_limit` | 核对连接耗时、网络可达性和限流情况 |
+| `invalid_response`、`other` | 核对业务码、响应结构和接入版本。未知异常归入 `other`，不记录原文或上游请求号 |
+
+[本地演练](../quality/acceptance.md#m3-04-发布前核对)分别注入迁移末步失败、模拟凭据失效和正常停服中断。目标环境的认证、服务管理和授权复核需独立记录。
 
 ## 核实调额任务
 

@@ -752,6 +752,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看企业接入状态
+         * @description P7。仅返回接入版本、读取配置、调额写入开关及最近成功的全量同步时间。
+         */
+        get: operations["integration_status_api_v1_integration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integration/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 测试企业只读连接
+         * @description P7。仅读取成员首页。成功及探测失败均标明实际接入版本，不验证调额写入能力。
+         */
+        post: operations["test_connection_api_v1_integration_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -877,6 +917,24 @@ export interface components {
              * @default false
              */
             execute: boolean;
+        };
+        /** ConnectionCheck */
+        ConnectionCheck: {
+            /** Integrationversion */
+            integrationVersion: string;
+            /** Checkedat */
+            checkedAt: string;
+        };
+        /** ConnectionFailure */
+        ConnectionFailure: {
+            error: components["schemas"]["Problem"];
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+            /** Integrationversion */
+            integrationVersion: string;
         };
         /** CurrentQuota */
         CurrentQuota: {
@@ -1080,6 +1138,17 @@ export interface components {
         Identity: {
             /** Id */
             id: number;
+        };
+        /** IntegrationStatus */
+        IntegrationStatus: {
+            /** Integrationversion */
+            integrationVersion: string;
+            /** Readprofile */
+            readProfile: string;
+            /** Quotawriteenabled */
+            quotaWriteEnabled: boolean;
+            /** Lastsyncat */
+            lastSyncAt: string;
         };
         /** LimitedPreview */
         LimitedPreview: {
@@ -1574,6 +1643,19 @@ export interface components {
              */
             requestId?: string;
         };
+        /** Reply[ConnectionCheck] */
+        Reply_ConnectionCheck_: {
+            data: components["schemas"]["ConnectionCheck"];
+            /** Meta */
+            meta?: {
+                [key: string]: number;
+            };
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
         /** Reply[CurrentQuota] */
         Reply_CurrentQuota_: {
             data: components["schemas"]["CurrentQuota"];
@@ -1616,6 +1698,19 @@ export interface components {
         /** Reply[Identity] */
         Reply_Identity_: {
             data: components["schemas"]["Identity"];
+            /** Meta */
+            meta?: {
+                [key: string]: number;
+            };
+            /**
+             * Requestid
+             * Format: uuid
+             */
+            requestId?: string;
+        };
+        /** Reply[IntegrationStatus] */
+        Reply_IntegrationStatus_: {
+            data: components["schemas"]["IntegrationStatus"];
             /** Meta */
             meta?: {
                 [key: string]: number;
@@ -5240,6 +5335,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    integration_status_api_v1_integration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_IntegrationStatus_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    test_connection_api_v1_integration_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                "__Host-console"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reply_ConnectionCheck_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionFailure"] | components["schemas"]["Failure"];
                 };
             };
         };

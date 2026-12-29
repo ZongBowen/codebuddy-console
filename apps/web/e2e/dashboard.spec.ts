@@ -82,6 +82,7 @@ test("A16–A17 四人对账、按组下钻、刷新失败、限额重读与调�
   await setPassword(reader, await handoff(page, email), email, password);
   await login(reader, email, password);
   await expect(button(reader, "额度调整")).toHaveCount(0);
+  await expect(button(reader, "接入状态")).toHaveCount(0);
 
   await start(page);
   await expect(page.locator(".usage-metrics dd")).toHaveText([
@@ -185,6 +186,7 @@ test("A16–A17 四人对账、按组下钻、刷新失败、限额重读与调�
   await expect(reader.getByText(/调额|看板联测|上游示例操作人/)).toHaveCount(0);
   for (const path of [
     "members/1/quota-history",
+    "integration",
     "jobs",
     "jobs/1",
     "audit-logs",

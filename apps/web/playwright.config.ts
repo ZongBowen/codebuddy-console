@@ -29,6 +29,7 @@ export default defineConfig({
   },
   webServer: [
     server(/测试服务地址 (?<console_url>http:\/\/127\.0\.0\.1:\d+)/),
+    server(/测试服务地址 (?<integration_url>http:\/\/127\.0\.0\.1:\d+)/),
     server(/测试服务地址 (?<usage_url>http:\/\/127\.0\.0\.1:\d+)/),
     server(
       /测试服务地址 (?<dashboard_url>http:\/\/127\.0\.0\.1:\d+)/,

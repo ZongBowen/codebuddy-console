@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 Linux 上从锁文件复现 M0 本地检查。企业联调与发布版兼容性另行验证。
+# 在 Linux 上从锁文件复现本地检查。可传入旧版 OpenAPI 的绝对路径。企业联调另行验证。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,7 +10,7 @@ pnpm --dir apps/web install --frozen-lockfile --strict-peer-dependencies
 (
   cd apps/server
   uv run --locked python -m scripts.check_docs
-  uv run --locked python -m scripts.contracts --check
+  uv run --locked python -m scripts.contracts --check "$@"
   uv run --locked ruff format --check .
   uv run --locked ruff check .
   uv run --locked pyright
@@ -22,6 +22,7 @@ pnpm --dir apps/web install --frozen-lockfile --strict-peer-dependencies
   uv run --locked alembic upgrade head
   uv run --locked alembic current --check-heads
   uv run --locked alembic check
+  uv run --locked python -m scripts.check_release
   uv run --locked pytest -q
 )
 

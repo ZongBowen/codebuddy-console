@@ -1,0 +1,23 @@
+[Unit]
+Description=CodeBuddy internal console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=codebuddy
+Group=codebuddy
+WorkingDirectory=/opt/codebuddy-console/current/apps/server
+EnvironmentFile=/etc/codebuddy-console/runtime.env
+UMask=0077
+NoNewPrivileges=yes
+ExecStartPre=/opt/codebuddy-console/current/apps/server/.venv/bin/python -m scripts.check_release
+ExecStart=/opt/codebuddy-console/current/apps/server/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --lifespan on
+# 仅异常信号触发自动恢复。启动前检查失败或超时后等待人工处理。
+Restart=on-abort
+# 包括启动前的全库检查。按目标机停服演练耗时和数据增长调整。
+TimeoutStartSec=15min
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
